@@ -59,11 +59,15 @@ In **Authentication → URL Configuration**, set:
 ```bash
 cd trip-tab-app
 cp .env.example .env.local      # then edit .env.local with the two values from step 2
-npm install
+npm install                     # dependencies are already vendored, but this is safe to run
 npm run dev
 ```
 
 Open <http://localhost:5173>, sign in, and create your first trip.
+
+> If `npm install` / `npm run dev` fails with an **esbuild** error ("you installed
+> esbuild for another platform"), your npm blocked its install script. Fix it with
+> `npm rebuild esbuild` (or `node node_modules/esbuild/install.js`), then retry.
 
 ## 5. Deploy (Vercel)
 
