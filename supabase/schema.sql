@@ -1,0 +1,366 @@
+-- ============================================================================
+--  TRIP TAB  ·  database schema + access rules
+--  Run this once in Supabase -> SQL Editor (paste the whole file, click Run).
+--  Safe to re-run: it uses "if not exists" / "or replace" / drops policies first.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ----------------------------------------------------------------------------
+--  profiles  (one row per signed-in account)
+-- ----------------------------------------------------------------------------
+create table if not exists public.profiles (
+  id           uuid primary key references auth.users(id) on delete cascade,
+  email        text,
+  display_name text,
+  created_at   timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_self_read"   on public.profiles;
+drop policy if exists "profiles_self_insert" on public.profiles;
+drop policy if exists "profiles_self_update" on public.profiles;
+create policy "profiles_self_read"   on public.profiles for select using (id = auth.uid());
+create policy "profiles_self_insert" on public.profiles for insert with check (id = auth.uid());
+create policy "profiles_self_update" on public.profiles for update using (id = auth.uid());
+
+-- auto-create a profile row when someone signs up
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, display_name)
+  values (
+    new.id,
+    new.email,
+    coalesce(
+      new.raw_user_meta_data->>'full_name',
+      new.raw_user_meta_data->>'name',
+      split_part(coalesce(new.email, 'guest@'), '@', 1)
+    )
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ----------------------------------------------------------------------------
+--  trips
+-- ----------------------------------------------------------------------------
+create table if not exists public.trips (
+  id         uuid primary key default gen_random_uuid(),
+  owner_id   uuid not null references auth.users(id) on delete cascade,
+  name       text not null,
+  currency   text not null default 'THB',
+  created_at timestamptz not null default now()
+);
+alter table public.trips enable row level security;
+create index if not exists trips_owner_idx on public.trips(owner_id);
+
+-- ----------------------------------------------------------------------------
+--  trip_members  (a person in a trip; user_id is set once an account links in)
+-- ----------------------------------------------------------------------------
+create table if not exists public.trip_members (
+  id           uuid primary key default gen_random_uuid(),
+  trip_id      uuid not null references public.trips(id) on delete cascade,
+  user_id      uuid references auth.users(id) on delete set null,
+  display_name text not null,
+  is_owner     boolean not null default false,
+  created_at   timestamptz not null default now(),
+  unique (trip_id, user_id)
+);
+alter table public.trip_members enable row level security;
+create index if not exists trip_members_trip_idx on public.trip_members(trip_id);
+create index if not exists trip_members_user_idx on public.trip_members(user_id);
+
+-- ----------------------------------------------------------------------------
+--  expenses  +  expense_shares
+-- ----------------------------------------------------------------------------
+create table if not exists public.expenses (
+  id                 uuid primary key default gen_random_uuid(),
+  trip_id            uuid not null references public.trips(id) on delete cascade,
+  description        text not null,
+  amount_cents       integer not null check (amount_cents >= 0),
+  spent_on           date not null default current_date,
+  paid_by_member_id  uuid references public.trip_members(id) on delete set null,
+  created_at         timestamptz not null default now()
+);
+alter table public.expenses enable row level security;
+create index if not exists expenses_trip_idx on public.expenses(trip_id);
+
+create table if not exists public.expense_shares (
+  id           uuid primary key default gen_random_uuid(),
+  expense_id   uuid not null references public.expenses(id) on delete cascade,
+  member_id    uuid not null references public.trip_members(id) on delete cascade,
+  amount_cents integer not null check (amount_cents >= 0),
+  paid_at      timestamptz,
+  marked_by    uuid references auth.users(id) on delete set null,
+  unique (expense_id, member_id)
+);
+alter table public.expense_shares enable row level security;
+create index if not exists expense_shares_expense_idx on public.expense_shares(expense_id);
+create index if not exists expense_shares_member_idx  on public.expense_shares(member_id);
+
+-- ----------------------------------------------------------------------------
+--  trip_invites  (one shareable link, optionally aimed at a specific member row)
+-- ----------------------------------------------------------------------------
+create table if not exists public.trip_invites (
+  token      uuid primary key default gen_random_uuid(),
+  trip_id    uuid not null references public.trips(id) on delete cascade,
+  member_id  uuid references public.trip_members(id) on delete cascade,
+  created_by uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days')
+);
+alter table public.trip_invites enable row level security;
+create index if not exists trip_invites_trip_idx on public.trip_invites(trip_id);
+
+-- ============================================================================
+--  helper predicates  (security definer -> they bypass RLS, so no recursion)
+-- ============================================================================
+create or replace function public.is_trip_owner(t uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.trips where id = t and owner_id = auth.uid());
+$$;
+
+create or replace function public.is_trip_member(t uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.trips where id = t and owner_id = auth.uid())
+      or exists (select 1 from public.trip_members where trip_id = t and user_id = auth.uid());
+$$;
+
+create or replace function public.trip_of_expense(e uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select trip_id from public.expenses where id = e;
+$$;
+
+-- ============================================================================
+--  row level security policies
+-- ============================================================================
+
+-- trips ----------------------------------------------------------------------
+drop policy if exists "trips_read"   on public.trips;
+drop policy if exists "trips_insert" on public.trips;
+drop policy if exists "trips_update" on public.trips;
+drop policy if exists "trips_delete" on public.trips;
+create policy "trips_read"   on public.trips for select using (owner_id = auth.uid() or public.is_trip_member(id));
+create policy "trips_insert" on public.trips for insert with check (owner_id = auth.uid());
+create policy "trips_update" on public.trips for update using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "trips_delete" on public.trips for delete using (owner_id = auth.uid());
+
+-- trip_members -------------------------------------------------------------
+drop policy if exists "members_read"  on public.trip_members;
+drop policy if exists "members_write" on public.trip_members;
+create policy "members_read"  on public.trip_members for select using (public.is_trip_member(trip_id));
+create policy "members_write" on public.trip_members for all
+  using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id));
+
+-- expenses ---------------------------------------------------------------
+drop policy if exists "expenses_read"  on public.expenses;
+drop policy if exists "expenses_write" on public.expenses;
+create policy "expenses_read"  on public.expenses for select using (public.is_trip_member(trip_id));
+create policy "expenses_write" on public.expenses for all
+  using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id));
+
+-- expense_shares -------------------------------------------------------
+drop policy if exists "shares_read"        on public.expense_shares;
+drop policy if exists "shares_write_owner" on public.expense_shares;
+create policy "shares_read" on public.expense_shares for select
+  using (public.is_trip_member(public.trip_of_expense(expense_id)));
+create policy "shares_write_owner" on public.expense_shares for all
+  using (public.is_trip_owner(public.trip_of_expense(expense_id)))
+  with check (public.is_trip_owner(public.trip_of_expense(expense_id)));
+-- friends never write expense_shares directly; they call set_share_paid() below.
+
+-- trip_invites --------------------------------------------------------
+drop policy if exists "invites_owner" on public.trip_invites;
+create policy "invites_owner" on public.trip_invites for all
+  using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id));
+
+-- ============================================================================
+--  RPCs
+-- ============================================================================
+
+-- create a trip and seat the owner as its first member (atomic)
+create or replace function public.create_trip(p_name text, p_currency text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_trip uuid;
+  v_name text;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  insert into public.trips (owner_id, name, currency)
+  values (auth.uid(), coalesce(nullif(trim(p_name), ''), 'ทริปใหม่'), coalesce(nullif(p_currency, ''), 'THB'))
+  returning id into v_trip;
+
+  select coalesce(display_name, split_part(coalesce(email, 'me@'), '@', 1))
+    into v_name from public.profiles where id = auth.uid();
+
+  insert into public.trip_members (trip_id, user_id, display_name, is_owner)
+  values (v_trip, auth.uid(), coalesce(v_name, 'ฉัน'), true);
+
+  return v_trip;
+end;
+$$;
+
+-- add an expense with its shares (atomic).  p_shares = [{"member_id": "...", "amount_cents": 123}, ...]
+create or replace function public.add_expense(
+  p_trip uuid, p_description text, p_amount integer, p_spent_on date, p_shares jsonb
+) returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_expense uuid;
+  v_owner_member uuid;
+  v_sum integer;
+  r jsonb;
+begin
+  if not public.is_trip_owner(p_trip) then raise exception 'only the trip owner can add items'; end if;
+
+  select coalesce(sum((x->>'amount_cents')::int), 0) into v_sum
+  from jsonb_array_elements(p_shares) x;
+  if v_sum <> p_amount then raise exception 'shares (%) must add up to the total (%)', v_sum, p_amount; end if;
+
+  select id into v_owner_member from public.trip_members
+  where trip_id = p_trip and is_owner limit 1;
+
+  insert into public.expenses (trip_id, description, amount_cents, spent_on, paid_by_member_id)
+  values (p_trip, coalesce(nullif(trim(p_description), ''), 'รายการ'), p_amount,
+          coalesce(p_spent_on, current_date), v_owner_member)
+  returning id into v_expense;
+
+  for r in select * from jsonb_array_elements(p_shares) loop
+    insert into public.expense_shares (expense_id, member_id, amount_cents)
+    values (v_expense, (r->>'member_id')::uuid, (r->>'amount_cents')::int);
+  end loop;
+
+  return v_expense;
+end;
+$$;
+
+-- edit an expense; keeps paid_at for members who stay on the item
+create or replace function public.update_expense(
+  p_expense uuid, p_description text, p_amount integer, p_spent_on date, p_shares jsonb
+) returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_trip uuid;
+  v_sum integer;
+  r jsonb;
+  keep uuid[];
+begin
+  v_trip := public.trip_of_expense(p_expense);
+  if v_trip is null or not public.is_trip_owner(v_trip) then raise exception 'only the trip owner can edit items'; end if;
+
+  select coalesce(sum((x->>'amount_cents')::int), 0) into v_sum
+  from jsonb_array_elements(p_shares) x;
+  if v_sum <> p_amount then raise exception 'shares (%) must add up to the total (%)', v_sum, p_amount; end if;
+
+  update public.expenses
+  set description = coalesce(nullif(trim(p_description), ''), 'รายการ'),
+      amount_cents = p_amount,
+      spent_on = coalesce(p_spent_on, current_date)
+  where id = p_expense;
+
+  select array_agg((x->>'member_id')::uuid) into keep from jsonb_array_elements(p_shares) x;
+
+  delete from public.expense_shares
+  where expense_id = p_expense and not (member_id = any(coalesce(keep, '{}'::uuid[])));
+
+  for r in select * from jsonb_array_elements(p_shares) loop
+    insert into public.expense_shares (expense_id, member_id, amount_cents)
+    values (p_expense, (r->>'member_id')::uuid, (r->>'amount_cents')::int)
+    on conflict (expense_id, member_id) do update set amount_cents = excluded.amount_cents;
+  end loop;
+end;
+$$;
+
+-- friend (or owner) marks a single share paid / unpaid
+create or replace function public.set_share_paid(p_share_id uuid, p_paid boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_member_user uuid;
+  v_trip uuid;
+begin
+  select m.user_id, e.trip_id into v_member_user, v_trip
+  from public.expense_shares s
+  join public.trip_members m on m.id = s.member_id
+  join public.expenses e     on e.id = s.expense_id
+  where s.id = p_share_id;
+
+  if v_trip is null then raise exception 'share not found'; end if;
+
+  if v_member_user is distinct from auth.uid() and not public.is_trip_owner(v_trip) then
+    raise exception 'you can only mark your own payments';
+  end if;
+
+  update public.expense_shares
+  set paid_at   = case when p_paid then now() else null end,
+      marked_by = auth.uid()
+  where id = p_share_id;
+end;
+$$;
+
+-- friend opens an invite link -> link their account to a member row
+create or replace function public.redeem_invite(p_token uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_trip uuid;
+  v_target_member uuid;
+  v_member uuid;
+  v_name text;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+
+  select trip_id, member_id into v_trip, v_target_member
+  from public.trip_invites
+  where token = p_token and expires_at > now();
+  if v_trip is null then raise exception 'invite link is invalid or has expired'; end if;
+
+  select id into v_member from public.trip_members
+  where trip_id = v_trip and user_id = auth.uid();
+  if v_member is not null then return v_trip; end if;
+
+  select coalesce(display_name, split_part(coalesce(email, 'guest@'), '@', 1))
+    into v_name from public.profiles where id = auth.uid();
+
+  if v_target_member is not null then
+    update public.trip_members
+    set user_id = auth.uid(),
+        display_name = coalesce(nullif(trim(display_name), ''), v_name)
+    where id = v_target_member and user_id is null
+    returning id into v_member;
+  end if;
+
+  if v_member is null then
+    insert into public.trip_members (trip_id, user_id, display_name)
+    values (v_trip, auth.uid(), coalesce(v_name, 'เพื่อน'))
+    returning id into v_member;
+  end if;
+
+  return v_trip;
+end;
+$$;
+
+grant execute on function public.create_trip(text, text)                       to authenticated;
+grant execute on function public.add_expense(uuid, text, integer, date, jsonb) to authenticated;
+grant execute on function public.update_expense(uuid, text, integer, date, jsonb) to authenticated;
+grant execute on function public.set_share_paid(uuid, boolean)                 to authenticated;
+grant execute on function public.redeem_invite(uuid)                           to authenticated;
+
+-- ============================================================================
+--  realtime  (so open tabs update live)
+-- ============================================================================
+do $$
+begin
+  begin execute 'alter publication supabase_realtime add table public.trips';          exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.trip_members';   exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.expenses';       exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.expense_shares'; exception when duplicate_object then null; end;
+end $$;
