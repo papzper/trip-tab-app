@@ -31,9 +31,13 @@ functions in `supabase/schema.sql`), not just the UI.
 2. Go to **SQL Editor** → **New query**, paste the entire contents of
    [`supabase/schema.sql`](supabase/schema.sql), and click **Run**. You should see
    "Success. No rows returned". (It's safe to re-run later if you change it.)
-3. Go to **Project Settings → API** and copy:
-   - **Project URL** → this is `VITE_SUPABASE_URL`
-   - **`anon` `public` key** → this is `VITE_SUPABASE_ANON_KEY`
+3. Click the **Connect** button (top of the dashboard) → **App Frameworks** tab →
+   framework **React**, variant **Vite**. It shows a `.env` snippet — copy it with
+   the copy icon. You get:
+   - `VITE_SUPABASE_URL` → `https://<project-ref>.supabase.co`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY` → starts `sb_publishable_...`
+     (older projects call this `VITE_SUPABASE_ANON_KEY`, starting `eyJ...` — this
+     app accepts either variable name).
 
 ## 3. Turn on sign-in methods
 

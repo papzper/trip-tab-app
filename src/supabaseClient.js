@@ -1,15 +1,20 @@
 import { createClient } from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+// Supabase's newer dashboards hand out a "publishable key" (sb_publishable_...);
+// older ones an "anon" key (eyJ...). Either works here -- accept both names.
+const anonKey =
+  import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
-export const supabaseConfigured = Boolean(url && anonKey)
+const looksReal = (v) => Boolean(v) && !/PASTE|XXXX|YOUR-PROJECT-REF/i.test(v)
+export const supabaseConfigured = looksReal(url) && looksReal(anonKey)
 
 if (!supabaseConfigured) {
   // eslint-disable-next-line no-console
   console.error(
-    'Missing Supabase env vars. Copy .env.example to .env.local and fill in ' +
-      'VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, then restart `npm run dev`.'
+    'Supabase env vars are missing or still placeholders. Edit .env.local with your ' +
+      'real VITE_SUPABASE_URL and key (VITE_SUPABASE_ANON_KEY or VITE_SUPABASE_PUBLISHABLE_KEY), ' +
+      'then restart `npm run dev`.'
   )
 }
 
