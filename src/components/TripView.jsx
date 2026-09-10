@@ -24,8 +24,8 @@ export default function TripView({
   onSetMemberColor
 }) {
   const [friendName, setFriendName] = useState('')
-  const [editing, setEditing] = useState(null) // expense being edited
-  const [pickerFor, setPickerFor] = useState(null) // member id whose colour popover is open
+  const [editing, setEditing] = useState(null)
+  const [pickerFor, setPickerFor] = useState(null)
   const formRef = useRef(null)
 
   useEffect(() => {
@@ -47,53 +47,76 @@ export default function TripView({
   }, [pickerFor])
 
   const cur = trip.currency
-  const ownerMember = members.find((m) => m.is_owner)
-  const friends = members.filter((m) => !m.is_owner)
   const viewerMember = members.find((m) => m.user_id === userId)
+  const viewerId = viewerMember?.id || null
+  const memberById = useMemo(() => {
+    const map = {}
+    members.forEach((m) => (map[m.id] = m))
+    return map
+  }, [members])
 
-  const autoColors = useMemo(() => autoColorMap(friends), [friends])
+  const autoColors = useMemo(() => autoColorMap(members), [members])
   function colorOf(m) {
-    if (!m || m.is_owner) return 'var(--accent)'
+    if (!m) return PALETTE[0]
     return m.color || autoColors[m.id] || PALETTE[0]
   }
-  function currentColorKey(m) {
-    return m.color || autoColors[m.id] || PALETTE[0]
-  }
-
-  // aggregate shares
-  const agg = {}
-  members.forEach((m) => {
-    agg[m.id] = { share: 0, back: 0, paidIds: [], unpaidIds: [] }
-  })
-  let fronted = 0
-  expenses.forEach((e) => {
-    fronted += e.amount_cents
-    ;(e.shares || []).forEach((s) => {
-      const rec = agg[s.member_id] || (agg[s.member_id] = { share: 0, back: 0, paidIds: [], unpaidIds: [] })
-      rec.share += s.amount_cents
-      if (s.paid_at) {
-        rec.back += s.amount_cents
-        rec.paidIds.push(s.id)
-      } else {
-        rec.unpaidIds.push(s.id)
-      }
-    })
-  })
-
-  const owedToYou = friends.reduce((sum, m) => sum + (agg[m.id].share - agg[m.id].back), 0)
-  const paidBack = friends.reduce((sum, m) => sum + agg[m.id].back, 0)
-  const owingCount = friends.filter((m) => agg[m.id].share - agg[m.id].back > 0).length
-
-  const mine = viewerMember ? agg[viewerMember.id] : { share: 0, back: 0 }
-  const youOwe = mine.share - mine.back
-
   function nameOf(m) {
     if (!m) return '?'
     return m.user_id === userId ? T.you : m.display_name
   }
-  function canToggleMember(m) {
-    return ownerView || m.user_id === userId
+
+  // ---- viewer-centric totals ----
+  let youPaidTotal = 0
+  let yourShareTotal = 0
+  let owedToYouUnpaid = 0
+  let youOweUnpaid = 0
+  const referenced = {} // member id -> appears on any expense (share or payer)
+
+  expenses.forEach((e) => {
+    if (e.paid_by_member_id) referenced[e.paid_by_member_id] = true
+    const payerIsViewer = e.paid_by_member_id === viewerId
+    if (payerIsViewer) youPaidTotal += e.amount_cents
+    ;(e.shares || []).forEach((s) => {
+      referenced[s.member_id] = true
+      if (s.member_id === viewerId) yourShareTotal += s.amount_cents
+      if (s.member_id === e.paid_by_member_id) return // the payer's own portion is nobody's debt
+      if (payerIsViewer && !s.paid_at) owedToYouUnpaid += s.amount_cents
+      if (s.member_id === viewerId && !s.paid_at) youOweUnpaid += s.amount_cents
+    })
+  })
+  const net = owedToYouUnpaid - youOweUnpaid
+
+  // ---- pairwise balance between the viewer and one other member ----
+  function pairWith(mId) {
+    let theyOwe = 0
+    let youOwe = 0
+    let paidBetween = 0
+    let totalBetween = 0
+    const unsettledIds = []
+    const settledIds = []
+    expenses.forEach((e) => {
+      const payer = e.paid_by_member_id
+      ;(e.shares || []).forEach((s) => {
+        if (s.member_id === payer) return
+        const viewerFromM = payer === mId && s.member_id === viewerId
+        const mFromViewer = payer === viewerId && s.member_id === mId
+        if (!viewerFromM && !mFromViewer) return
+        totalBetween += s.amount_cents
+        if (s.paid_at) {
+          paidBetween += s.amount_cents
+          settledIds.push(s.id)
+        } else {
+          unsettledIds.push(s.id)
+          if (mFromViewer) theyOwe += s.amount_cents
+          else youOwe += s.amount_cents
+        }
+      })
+    })
+    return { theyOwe, youOwe, net: theyOwe - youOwe, paidBetween, totalBetween, unsettledIds, settledIds }
   }
+
+  const otherMembers = members.filter((m) => m.id !== viewerId)
+  const owingCount = otherMembers.filter((m) => pairWith(m.id).net !== 0).length
 
   function rename() {
     const n = window.prompt(T.promptRename, trip.name)
@@ -111,15 +134,19 @@ export default function TripView({
   }
 
   const sortedExpenses = [...expenses].sort(
-    (a, b) => (a.spent_on || '').localeCompare(b.spent_on || '') || (a.created_at || '').localeCompare(b.created_at || '')
+    (a, b) =>
+      (a.spent_on || '').localeCompare(b.spent_on || '') ||
+      (a.created_at || '').localeCompare(b.created_at || '')
   )
+
+  const editingPayer = editing ? memberById[editing.paid_by_member_id] : null
 
   return (
     <div className={loading ? 'trip-body is-loading' : 'trip-body'}>
       <div className="trip-head">
         <div className="titles">
           <h2>{trip.name}</h2>
-          <div className="sub">{T.peopleCur(friends.length, cur)}</div>
+          <div className="sub">{T.peopleCur(otherMembers.length, cur)}</div>
         </div>
         {ownerView && (
           <div className="head-actions">
@@ -136,55 +163,38 @@ export default function TripView({
       {/* summary tiles */}
       <section className="block">
         <div className="tiles">
-          {ownerView ? (
-            <>
-              <div className="tile">
-                <div className="k">{T.tOwedToYou}</div>
-                <div className="v big">{money(owedToYou, cur)}</div>
-                <div className="sub">{owingCount === 0 ? T.allSquare : T.acrossN(owingCount)}</div>
-              </div>
-              <div className="tile">
-                <div className="k">{T.tFronted}</div>
-                <div className="v mid">{money(fronted, cur)}</div>
-                <div className="sub">{T.nItems(expenses.length)}</div>
-              </div>
-              <div className="tile">
-                <div className="k">{T.tPaidBack}</div>
-                <div className="v mid">{money(paidBack, cur)}</div>
-                <div className="sub">{T.ofTotal(money(paidBack + owedToYou, cur))}</div>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="tile">
-                <div className="k">{T.tYouOwe}</div>
-                <div className="v big">{money(youOwe, cur)}</div>
-                <div className="sub">{ownerMember ? T.paidByOwner(ownerMember.display_name) : ''}</div>
-              </div>
-              <div className="tile">
-                <div className="k">{T.tYourShare}</div>
-                <div className="v mid">{money(mine.share, cur)}</div>
-                <div className="sub">{T.nItems((viewerMember && agg[viewerMember.id].paidIds.length + agg[viewerMember.id].unpaidIds.length) || 0)}</div>
-              </div>
-              <div className="tile">
-                <div className="k">{T.tYouPaidBack}</div>
-                <div className="v mid">{money(mine.back, cur)}</div>
-                <div className="sub">{T.ofTotal(money(mine.share, cur))}</div>
-              </div>
-            </>
-          )}
+          <div className="tile">
+            <div className="k">
+              {net > 0 ? T.tNetOwedToYou : net < 0 ? T.tNetYouOwe : T.tAllClear}
+            </div>
+            <div className="v big">{net === 0 ? '—' : money(Math.abs(net), cur)}</div>
+            <div className="sub">{owingCount === 0 ? T.allSquare : T.netAcross(owingCount)}</div>
+          </div>
+          <div className="tile">
+            <div className="k">{T.tYouPaidTrip}</div>
+            <div className="v mid">{money(youPaidTotal, cur)}</div>
+            <div className="sub">{T.nItems(expenses.filter((e) => e.paid_by_member_id === viewerId).length)}</div>
+          </div>
+          <div className="tile">
+            <div className="k">{T.tYourShareTotal}</div>
+            <div className="v mid">{money(yourShareTotal, cur)}</div>
+            <div className="sub">{T.ofTotal(money(youPaidTotal, cur))}</div>
+          </div>
         </div>
       </section>
 
-      {/* friends / balances */}
+      {/* balances */}
       <section className="block">
-        <h3>{T.friends}</h3>
+        <h3>{T.balancesTitle}</h3>
         <div className="bal-list">
-          {friends.length === 0 && <div className="empty">{ownerView ? T.noFriends : T.noItemsFriend}</div>}
-          {friends.map((m) => {
-            const rec = agg[m.id]
-            const out = rec.share - rec.back
-            const pct = rec.share > 0 ? Math.round((rec.back / rec.share) * 100) : 0
+          {otherMembers.length === 0 && (
+            <div className="empty">{ownerView ? T.noFriends : T.noBalances}</div>
+          )}
+          {otherMembers.map((m) => {
+            const p = pairWith(m.id)
+            const interacts = p.totalBetween > 0
+            if (!ownerView && !interacts) return null
+            const pct = p.totalBetween > 0 ? Math.round((p.paidBetween / p.totalBetween) * 100) : 0
             return (
               <div className="bal" key={m.id} style={{ '--c': colorOf(m) }}>
                 <div className="bal-name">
@@ -208,8 +218,8 @@ export default function TripView({
                                 key={c}
                                 type="button"
                                 role="menuitemradio"
-                                aria-checked={currentColorKey(m) === c}
-                                className={'swatch' + (currentColorKey(m) === c ? ' on' : '')}
+                                aria-checked={colorOf(m) === c}
+                                className={'swatch' + (colorOf(m) === c ? ' on' : '')}
                                 style={{ background: c }}
                                 onClick={() => {
                                   onSetMemberColor(m.id, c)
@@ -225,7 +235,7 @@ export default function TripView({
                     <span className="dot-sm" style={{ background: colorOf(m) }} />
                   )}
                   <span className="bal-name-text">{nameOf(m)}</span>
-                  {ownerView && (
+                  {ownerView && !m.is_owner && (
                     <span className="tag">{m.user_id ? T.inviteLinked : T.invitePending}</span>
                   )}
                 </div>
@@ -234,37 +244,43 @@ export default function TripView({
                     <span style={{ width: pct + '%' }} />
                   </div>
                   <div className="bal-nums">
-                    {out > 0 ? (
-                      <span className="out">{T.owedAmt(money(out, cur))}</span>
-                    ) : (
+                    {p.net > 0 ? (
+                      <span className="out">{T.nameOwesYou(nameOf(m), money(p.net, cur))}</span>
+                    ) : p.net < 0 ? (
+                      <span className="out">{T.youOweName(nameOf(m), money(-p.net, cur))}</span>
+                    ) : interacts ? (
                       <span className="done">{T.settledUp}</span>
+                    ) : (
+                      <span>{T.noSharedItems}</span>
                     )}
-                    <span>{T.backOf(money(rec.back, cur), money(rec.share, cur))}</span>
+                    {interacts && (
+                      <span>{T.backOf(money(p.paidBetween, cur), money(p.totalBetween, cur))}</span>
+                    )}
                   </div>
                 </div>
                 <div className="bal-act">
-                  {canToggleMember(m) && rec.unpaidIds.length > 0 && (
+                  {p.unsettledIds.length > 0 && (
                     <button
                       className="btn sm"
-                      onClick={() => onBulkToggle(rec.unpaidIds, true, T.tMarkedPaid)}
+                      onClick={() => onBulkToggle(p.unsettledIds, true, T.tMarkedPaid)}
                     >
-                      {T.markAllPaid}
+                      {T.settledWith(nameOf(m))}
                     </button>
                   )}
-                  {canToggleMember(m) && rec.paidIds.length > 0 && (
+                  {p.settledIds.length > 0 && (
                     <button
                       className="btn sm ghost"
-                      onClick={() => onBulkToggle(rec.paidIds, false, T.tReset)}
+                      onClick={() => onBulkToggle(p.settledIds, false, T.tReset)}
                     >
                       {T.undo}
                     </button>
                   )}
-                  {ownerView && (
+                  {ownerView && !m.is_owner && (
                     <button className="btn sm ghost" onClick={() => onCopyInvite(m.id)}>
                       {T.copyLink}
                     </button>
                   )}
-                  {ownerView && rec.share === 0 && (
+                  {ownerView && !m.is_owner && !referenced[m.id] && (
                     <button
                       className="btn sm ghost"
                       title={T.removeFriend}
@@ -300,17 +316,20 @@ export default function TripView({
         <h3>{T.itemsTitle}</h3>
         <div className="exp-list">
           {sortedExpenses.length === 0 && (
-            <div className="empty">{ownerView ? T.noItemsOwner : T.noItemsFriend}</div>
+            <div className="empty">{viewerMember ? T.noItemsOwner : T.noItemsFriend}</div>
           )}
           {sortedExpenses.map((e) => {
             const shares = e.shares || []
-            const friendShares = shares.filter((s) => {
-              const m = members.find((x) => x.id === s.member_id)
-              return m && !m.is_owner
-            })
-            const unpaid = friendShares.filter((s) => !s.paid_at).map((s) => s.id)
-            const paid = friendShares.filter((s) => s.paid_at).map((s) => s.id)
-            const allPaid = friendShares.length > 0 && unpaid.length === 0
+            const payer = memberById[e.paid_by_member_id]
+            const payerIsViewer = e.paid_by_member_id === viewerId
+            const canManage = ownerView || payerIsViewer
+            const otherShares = shares.filter((s) => s.member_id !== e.paid_by_member_id)
+            const unpaidOther = otherShares.filter((s) => !s.paid_at).map((s) => s.id)
+            const paidOther = otherShares.filter((s) => s.paid_at).map((s) => s.id)
+            const allPaid = otherShares.length > 0 && unpaidOther.length === 0
+            const payerLabel = payerIsViewer
+              ? T.paidByYou
+              : T.paidByName(payer ? payer.display_name : '?')
             return (
               <div className="exp" key={e.id}>
                 <div className="exp-head">
@@ -321,23 +340,23 @@ export default function TripView({
                   </span>
                   <span className="exp-total">{money(e.amount_cents, cur)}</span>
                   <span className="exp-sub">
-                    {friendShares.length ? T.splitWith(friendShares.length) : T.justYou}
+                    {payerLabel} · {otherShares.length ? T.splitWith(otherShares.length) : T.justYou}
                   </span>
                 </div>
                 <div className="exp-splits">
                   {shares.map((s) => {
-                    const m = members.find((x) => x.id === s.member_id)
+                    const m = memberById[s.member_id]
                     const label = nameOf(m)
                     const amt = money(s.amount_cents, cur)
-                    if (m && m.is_owner) {
+                    if (s.member_id === e.paid_by_member_id) {
                       return (
-                        <span className="chip you" key={s.id}>
+                        <span className="chip payer" key={s.id} title={payerLabel}>
                           {label} <span className="num">{amt}</span>
                         </span>
                       )
                     }
                     const isPaid = !!s.paid_at
-                    const allowed = ownerView || (m && m.user_id === userId)
+                    const allowed = ownerView || (m && m.user_id === userId) || payerIsViewer
                     const c = colorOf(m)
                     const style = { '--c': c, '--ct': onColor(c) }
                     const cls = 'chip friend' + (isPaid ? ' paid' : '')
@@ -361,13 +380,13 @@ export default function TripView({
                     )
                   })}
                 </div>
-                {ownerView && (
+                {canManage && (
                   <div className="exp-tools">
-                    {friendShares.length > 0 && (
+                    {otherShares.length > 0 && (
                       <button
                         className="btn sm ghost"
                         onClick={() =>
-                          allPaid ? onBulkToggle(paid, false) : onBulkToggle(unpaid, true)
+                          allPaid ? onBulkToggle(paidOther, false) : onBulkToggle(unpaidOther, true)
                         }
                       >
                         {allPaid ? T.markAllUnpaid : T.markAllPaid}
@@ -392,7 +411,7 @@ export default function TripView({
         </div>
       </section>
 
-      {ownerView && (
+      {viewerMember && (
         <div ref={formRef}>
           <ExpenseForm
             key={editing ? editing.id : 'new'}
@@ -400,6 +419,7 @@ export default function TripView({
             userId={userId}
             currency={cur}
             colorOf={colorOf}
+            payerName={editing ? nameOf(editingPayer) : T.you}
             initial={
               editing
                 ? {

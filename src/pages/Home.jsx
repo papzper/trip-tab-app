@@ -147,12 +147,14 @@ export default function Home() {
   }
 
   async function addExpense(payload) {
+    const myMemberId = detail?.members.find((m) => m.user_id === user.id)?.id || null
     const { data: newId, error } = await supabase.rpc('add_expense', {
       p_trip: selectedId,
       p_description: payload.description,
       p_amount: payload.amountCents,
       p_spent_on: payload.date,
-      p_shares: payload.shares
+      p_shares: payload.shares,
+      p_paid_by: myMemberId
     })
     if (error) return fail(error)
     if (newId && payload.icon) {

@@ -169,11 +169,28 @@ create policy "members_write" on public.trip_members for all
   using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id));
 
 -- expenses ---------------------------------------------------------------
-drop policy if exists "expenses_read"  on public.expenses;
-drop policy if exists "expenses_write" on public.expenses;
-create policy "expenses_read"  on public.expenses for select using (public.is_trip_member(trip_id));
-create policy "expenses_write" on public.expenses for all
-  using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id));
+-- who may change an expense: the member who paid it, or the trip owner
+create or replace function public.can_edit_expense(e uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from public.expenses ex
+    left join public.trip_members pm on pm.id = ex.paid_by_member_id
+    where ex.id = e
+      and (pm.user_id = auth.uid() or public.is_trip_owner(ex.trip_id))
+  );
+$$;
+
+drop policy if exists "expenses_read"   on public.expenses;
+drop policy if exists "expenses_write"  on public.expenses;
+drop policy if exists "expenses_insert" on public.expenses;
+drop policy if exists "expenses_update" on public.expenses;
+drop policy if exists "expenses_delete" on public.expenses;
+create policy "expenses_read"   on public.expenses for select using (public.is_trip_member(trip_id));
+create policy "expenses_insert" on public.expenses for insert with check (public.is_trip_member(trip_id));
+create policy "expenses_update" on public.expenses for update
+  using (public.can_edit_expense(id)) with check (public.can_edit_expense(id));
+create policy "expenses_delete" on public.expenses for delete using (public.can_edit_expense(id));
 
 -- expense_shares -------------------------------------------------------
 drop policy if exists "shares_read"        on public.expense_shares;
@@ -217,27 +234,42 @@ end;
 $$;
 
 -- add an expense with its shares (atomic).  p_shares = [{"member_id": "...", "amount_cents": 123}, ...]
+-- p_paid_by: the member who paid; NULL = the caller. A member may only record an
+-- expense they paid; the trip owner may record on anyone's behalf.
+drop function if exists public.add_expense(uuid, text, integer, date, jsonb);
 create or replace function public.add_expense(
-  p_trip uuid, p_description text, p_amount integer, p_spent_on date, p_shares jsonb
+  p_trip uuid, p_description text, p_amount integer, p_spent_on date, p_shares jsonb,
+  p_paid_by uuid default null
 ) returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_expense uuid;
-  v_owner_member uuid;
+  v_caller_member uuid;
+  v_payer uuid;
   v_sum integer;
   r jsonb;
 begin
-  if not public.is_trip_owner(p_trip) then raise exception 'only the trip owner can add items'; end if;
+  if not public.is_trip_member(p_trip) then raise exception 'not a member of this trip'; end if;
+
+  select id into v_caller_member from public.trip_members
+  where trip_id = p_trip and user_id = auth.uid();
+
+  v_payer := coalesce(p_paid_by, v_caller_member);
+  if v_payer is null then raise exception 'could not determine who paid'; end if;
+
+  if v_payer is distinct from v_caller_member and not public.is_trip_owner(p_trip) then
+    raise exception 'you can only record an expense you paid';
+  end if;
+  if not exists (select 1 from public.trip_members where id = v_payer and trip_id = p_trip) then
+    raise exception 'payer is not in this trip';
+  end if;
 
   select coalesce(sum((x->>'amount_cents')::int), 0) into v_sum
   from jsonb_array_elements(p_shares) x;
   if v_sum <> p_amount then raise exception 'shares (%) must add up to the total (%)', v_sum, p_amount; end if;
 
-  select id into v_owner_member from public.trip_members
-  where trip_id = p_trip and is_owner limit 1;
-
   insert into public.expenses (trip_id, description, amount_cents, spent_on, paid_by_member_id)
   values (p_trip, coalesce(nullif(trim(p_description), ''), 'รายการ'), p_amount,
-          coalesce(p_spent_on, current_date), v_owner_member)
+          coalesce(p_spent_on, current_date), v_payer)
   returning id into v_expense;
 
   for r in select * from jsonb_array_elements(p_shares) loop
@@ -260,7 +292,10 @@ declare
   keep uuid[];
 begin
   v_trip := public.trip_of_expense(p_expense);
-  if v_trip is null or not public.is_trip_owner(v_trip) then raise exception 'only the trip owner can edit items'; end if;
+  if v_trip is null then raise exception 'item not found'; end if;
+  if not public.can_edit_expense(p_expense) then
+    raise exception 'only the person who paid, or the trip owner, can edit this item';
+  end if;
 
   select coalesce(sum((x->>'amount_cents')::int), 0) into v_sum
   from jsonb_array_elements(p_shares) x;
@@ -285,23 +320,29 @@ begin
 end;
 $$;
 
--- friend (or owner) marks a single share paid / unpaid
+-- mark a single share paid / unpaid.  Allowed for: the participant themselves,
+-- the member who paid the expense (they're being paid back), or the trip owner.
 create or replace function public.set_share_paid(p_share_id uuid, p_paid boolean)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   v_member_user uuid;
+  v_payer_user  uuid;
   v_trip uuid;
 begin
-  select m.user_id, e.trip_id into v_member_user, v_trip
+  select m.user_id, pm.user_id, e.trip_id
+    into v_member_user, v_payer_user, v_trip
   from public.expense_shares s
-  join public.trip_members m on m.id = s.member_id
-  join public.expenses e     on e.id = s.expense_id
+  join public.trip_members m  on m.id = s.member_id
+  join public.expenses e      on e.id = s.expense_id
+  left join public.trip_members pm on pm.id = e.paid_by_member_id
   where s.id = p_share_id;
 
   if v_trip is null then raise exception 'share not found'; end if;
 
-  if v_member_user is distinct from auth.uid() and not public.is_trip_owner(v_trip) then
-    raise exception 'you can only mark your own payments';
+  if v_member_user is distinct from auth.uid()
+     and v_payer_user is distinct from auth.uid()
+     and not public.is_trip_owner(v_trip) then
+    raise exception 'not allowed to change this payment';
   end if;
 
   update public.expense_shares
@@ -352,11 +393,11 @@ begin
 end;
 $$;
 
-grant execute on function public.create_trip(text, text)                       to authenticated;
-grant execute on function public.add_expense(uuid, text, integer, date, jsonb) to authenticated;
-grant execute on function public.update_expense(uuid, text, integer, date, jsonb) to authenticated;
-grant execute on function public.set_share_paid(uuid, boolean)                 to authenticated;
-grant execute on function public.redeem_invite(uuid)                           to authenticated;
+grant execute on function public.create_trip(text, text)                              to authenticated;
+grant execute on function public.add_expense(uuid, text, integer, date, jsonb, uuid)  to authenticated;
+grant execute on function public.update_expense(uuid, text, integer, date, jsonb)     to authenticated;
+grant execute on function public.set_share_paid(uuid, boolean)                        to authenticated;
+grant execute on function public.redeem_invite(uuid)                                  to authenticated;
 
 -- ============================================================================
 --  realtime  (so open tabs update live)

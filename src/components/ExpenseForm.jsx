@@ -10,7 +10,7 @@ function detectEqual(amountCents, shares) {
   return shares.every((s) => s.amount_cents === base || s.amount_cents === base + 1)
 }
 
-export default function ExpenseForm({ members, userId, currency, colorOf, initial, onSubmit, onCancel }) {
+export default function ExpenseForm({ members, userId, currency, colorOf, payerName, initial, onSubmit, onCancel }) {
   const editing = !!initial
   const initialShares = initial?.shares || []
 
@@ -99,6 +99,11 @@ export default function ExpenseForm({ members, userId, currency, colorOf, initia
       <div className="add-card">
         <h3>{editing ? T.editItemTitle : T.addItemTitle}</h3>
         <form onSubmit={submit}>
+          {payerName && (
+            <div className="paid-by">
+              {T.lblPaidBy}: <strong>{payerName}</strong>
+            </div>
+          )}
           <div className="add-grid">
             <div>
               <label>{T.lblWhat}</label>
@@ -152,8 +157,8 @@ export default function ExpenseForm({ members, userId, currency, colorOf, initia
               {members.map((m) => (
                 <label
                   key={m.id}
-                  className={m.is_owner ? undefined : 'who-friend'}
-                  style={m.is_owner || !colorOf ? undefined : { '--c': colorOf(m) }}
+                  className={colorOf ? 'who-friend' : undefined}
+                  style={colorOf ? { '--c': colorOf(m) } : undefined}
                 >
                   <input type="checkbox" checked={parts.has(m.id)} onChange={() => togglePart(m.id)} />
                   {colorOf && <span className="dot-sm" style={{ background: colorOf(m) }} />}

@@ -768,9 +768,11 @@ section.block > h3 {
 .chip.paid .tick {
   opacity: 1;
 }
-.chip.you {
+.chip.you,
+.chip.payer {
   background: transparent;
   border-style: dashed;
+  color: var(--ink-soft);
 }
 
 /* friend colour-coded capsule: outlined when unpaid, filled when paid */
@@ -849,6 +851,15 @@ button.chip.friend.paid:hover {
   letter-spacing: -0.01em;
   margin-bottom: 16px;
   color: var(--ink);
+}
+.paid-by {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  margin-bottom: 14px;
+}
+.paid-by strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 .add-grid {
   display: grid;
