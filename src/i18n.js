@@ -86,6 +86,8 @@ export const T = {
   lblWhat: 'รายการอะไร',
   lblAmount: 'จำนวนเงินรวม',
   lblDate: 'วันที่',
+  lblIcon: 'ไอคอน',
+  changeColor: 'เปลี่ยนสีของเพื่อนคนนี้',
   phWhat: 'มื้อเย็น, แท็กซี่, ตั๋ว…',
   whoShares: 'ใครร่วมหารบ้าง',
   splitLabel: 'แบ่ง',

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { T } from '../i18n'
 import { money, todayISO, toCents } from '../lib/format'
 import { equalSplit } from '../lib/split'
+import { ITEM_ICONS, DEFAULT_ICON } from '../lib/palette'
 
 function detectEqual(amountCents, shares) {
   if (!shares || !shares.length) return true
@@ -9,10 +10,11 @@ function detectEqual(amountCents, shares) {
   return shares.every((s) => s.amount_cents === base || s.amount_cents === base + 1)
 }
 
-export default function ExpenseForm({ members, userId, currency, initial, onSubmit, onCancel }) {
+export default function ExpenseForm({ members, userId, currency, colorOf, initial, onSubmit, onCancel }) {
   const editing = !!initial
   const initialShares = initial?.shares || []
 
+  const [icon, setIcon] = useState(initial?.icon || DEFAULT_ICON)
   const [description, setDescription] = useState(initial?.description || '')
   const [amount, setAmount] = useState(initial ? String(initial.amount_cents / 100) : '')
   const [date, setDate] = useState(initial?.spent_on || todayISO())
@@ -87,6 +89,7 @@ export default function ExpenseForm({ members, userId, currency, initial, onSubm
       description: desc,
       amountCents,
       date: date || todayISO(),
+      icon,
       shares: ids.map((id) => ({ member_id: id, amount_cents: map[id] }))
     })
   }
@@ -128,11 +131,28 @@ export default function ExpenseForm({ members, userId, currency, initial, onSubm
           </div>
 
           <div className="who">
+            <div className="who-label">{T.lblIcon}</div>
+            <div className="icon-grid">
+              {ITEM_ICONS.map((emo) => (
+                <button
+                  type="button"
+                  key={emo}
+                  aria-pressed={icon === emo}
+                  onClick={() => setIcon(emo)}
+                >
+                  {emo}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="who">
             <div className="who-label">{T.whoShares}</div>
             <div className="who-chips">
               {members.map((m) => (
                 <label key={m.id}>
                   <input type="checkbox" checked={parts.has(m.id)} onChange={() => togglePart(m.id)} />
+                  {colorOf && <span className="dot-sm" style={{ background: colorOf(m) }} />}
                   {nameOf(m)}
                 </label>
               ))}

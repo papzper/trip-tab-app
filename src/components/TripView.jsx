@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
+import { PALETTE, autoColorMap, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
 
 export default function TripView({
@@ -19,7 +20,8 @@ export default function TripView({
   onDeleteExpense,
   onToggleShare,
   onBulkToggle,
-  onCopyInvite
+  onCopyInvite,
+  onSetMemberColor
 }) {
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null) // expense being edited
@@ -37,6 +39,17 @@ export default function TripView({
   const ownerMember = members.find((m) => m.is_owner)
   const friends = members.filter((m) => !m.is_owner)
   const viewerMember = members.find((m) => m.user_id === userId)
+
+  const autoColors = useMemo(() => autoColorMap(friends), [friends])
+  function colorOf(m) {
+    if (!m || m.is_owner) return 'var(--accent)'
+    return m.color || autoColors[m.id] || PALETTE[0]
+  }
+  function cycleColor(m) {
+    const current = m.color || autoColors[m.id] || PALETTE[0]
+    const next = PALETTE[(PALETTE.indexOf(current) + 1) % PALETTE.length]
+    onSetMemberColor(m.id, next)
+  }
 
   // aggregate shares
   const agg = {}
@@ -166,7 +179,18 @@ export default function TripView({
             return (
               <div className="bal" key={m.id}>
                 <div className="bal-name">
-                  {nameOf(m)}
+                  {ownerView ? (
+                    <button
+                      type="button"
+                      className="dot-btn"
+                      style={{ background: colorOf(m) }}
+                      title={T.changeColor}
+                      onClick={() => cycleColor(m)}
+                    />
+                  ) : (
+                    <span className="dot-sm" style={{ background: colorOf(m) }} />
+                  )}
+                  <span className="bal-name-text">{nameOf(m)}</span>
                   {ownerView && (
                     <span className="tag">{m.user_id ? T.inviteLinked : T.invitePending}</span>
                   )}
@@ -257,7 +281,10 @@ export default function TripView({
               <div className="exp" key={e.id}>
                 <div className="exp-head">
                   <span className="exp-when">{fmtDate(e.spent_on)}</span>
-                  <span className="exp-desc">{e.description}</span>
+                  <span className="exp-desc">
+                    <span className="exp-icon">{e.icon || DEFAULT_ICON}</span>
+                    {e.description}
+                  </span>
                   <span className="exp-total">{money(e.amount_cents, cur)}</span>
                   <span className="exp-sub">
                     {friendShares.length ? T.splitWith(friendShares.length) : T.justYou}
@@ -277,6 +304,7 @@ export default function TripView({
                     }
                     const isPaid = !!s.paid_at
                     const allowed = ownerView || (m && m.user_id === userId)
+                    const dot = <span className="chip-dot" style={{ background: colorOf(m) }} />
                     if (!allowed) {
                       return (
                         <span
@@ -284,7 +312,7 @@ export default function TripView({
                           key={s.id}
                           title={T.chipLockedTitle}
                         >
-                          {label} <span className="num">{amt}</span>{' '}
+                          {dot} {label} <span className="num">{amt}</span>{' '}
                           <span className="tick">✓</span>
                         </span>
                       )
@@ -296,7 +324,8 @@ export default function TripView({
                         title={isPaid ? T.chipPaidTitle : T.chipUnpaidTitle}
                         onClick={() => onToggleShare(s.id, !isPaid)}
                       >
-                        {label} <span className="num">{amt}</span> <span className="tick">✓</span>
+                        {dot} {label} <span className="num">{amt}</span>{' '}
+                        <span className="tick">✓</span>
                       </button>
                     )
                   })}
@@ -339,6 +368,7 @@ export default function TripView({
             members={members}
             userId={userId}
             currency={cur}
+            colorOf={colorOf}
             initial={
               editing
                 ? {
@@ -346,6 +376,7 @@ export default function TripView({
                     description: editing.description,
                     amount_cents: editing.amount_cents,
                     spent_on: editing.spent_on,
+                    icon: editing.icon,
                     shares: (editing.shares || []).map((s) => ({
                       member_id: s.member_id,
                       amount_cents: s.amount_cents

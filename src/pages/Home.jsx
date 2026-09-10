@@ -146,7 +146,7 @@ export default function Home() {
   }
 
   async function addExpense(payload) {
-    const { error } = await supabase.rpc('add_expense', {
+    const { data: newId, error } = await supabase.rpc('add_expense', {
       p_trip: selectedId,
       p_description: payload.description,
       p_amount: payload.amountCents,
@@ -154,6 +154,9 @@ export default function Home() {
       p_shares: payload.shares
     })
     if (error) return fail(error)
+    if (newId && payload.icon) {
+      await supabase.from('expenses').update({ icon: payload.icon }).eq('id', newId)
+    }
     await loadDetail(selectedId)
     toast(T.tItemAdded)
   }
@@ -167,8 +170,15 @@ export default function Home() {
       p_shares: payload.shares
     })
     if (error) return fail(error)
+    await supabase.from('expenses').update({ icon: payload.icon || null }).eq('id', id)
     await loadDetail(selectedId)
     toast(T.tItemUpdated)
+  }
+
+  async function setMemberColor(memberId, color) {
+    const { error } = await supabase.from('trip_members').update({ color }).eq('id', memberId)
+    if (error) return fail(error)
+    await loadDetail(selectedId)
   }
 
   async function deleteExpense(id) {
@@ -321,6 +331,7 @@ export default function Home() {
             onToggleShare={toggleShare}
             onBulkToggle={bulkToggle}
             onCopyInvite={copyInvite}
+            onSetMemberColor={setMemberColor}
           />
         )}
       </main>

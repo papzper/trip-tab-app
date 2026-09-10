@@ -97,6 +97,10 @@ create table if not exists public.expenses (
 alter table public.expenses enable row level security;
 create index if not exists expenses_trip_idx on public.expenses(trip_id);
 
+-- display-only columns (added later; safe to run on an existing database)
+alter table public.expenses     add column if not exists icon  text;
+alter table public.trip_members add column if not exists color text;
+
 create table if not exists public.expense_shares (
   id           uuid primary key default gen_random_uuid(),
   expense_id   uuid not null references public.expenses(id) on delete cascade,
