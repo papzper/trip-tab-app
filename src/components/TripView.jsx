@@ -25,15 +25,26 @@ export default function TripView({
 }) {
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null) // expense being edited
+  const [pickerFor, setPickerFor] = useState(null) // member id whose colour popover is open
   const formRef = useRef(null)
 
   useEffect(() => {
     setEditing(null)
+    setPickerFor(null)
   }, [trip.id])
 
   useEffect(() => {
     if (editing && formRef.current) formRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [editing])
+
+  useEffect(() => {
+    if (!pickerFor) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setPickerFor(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pickerFor])
 
   const cur = trip.currency
   const ownerMember = members.find((m) => m.is_owner)
@@ -45,10 +56,8 @@ export default function TripView({
     if (!m || m.is_owner) return 'var(--accent)'
     return m.color || autoColors[m.id] || PALETTE[0]
   }
-  function cycleColor(m) {
-    const current = m.color || autoColors[m.id] || PALETTE[0]
-    const next = PALETTE[(PALETTE.indexOf(current) + 1) % PALETTE.length]
-    onSetMemberColor(m.id, next)
+  function currentColorKey(m) {
+    return m.color || autoColors[m.id] || PALETTE[0]
   }
 
   // aggregate shares
@@ -180,13 +189,38 @@ export default function TripView({
               <div className="bal" key={m.id}>
                 <div className="bal-name">
                   {ownerView ? (
-                    <button
-                      type="button"
-                      className="dot-btn"
-                      style={{ background: colorOf(m) }}
-                      title={T.changeColor}
-                      onClick={() => cycleColor(m)}
-                    />
+                    <span className="color-picker">
+                      <button
+                        type="button"
+                        className="dot-btn"
+                        style={{ background: colorOf(m) }}
+                        title={T.changeColor}
+                        aria-haspopup="true"
+                        aria-expanded={pickerFor === m.id}
+                        onClick={() => setPickerFor(pickerFor === m.id ? null : m.id)}
+                      />
+                      {pickerFor === m.id && (
+                        <>
+                          <div className="pop-backdrop" onClick={() => setPickerFor(null)} />
+                          <div className="color-pop" role="menu">
+                            {PALETTE.map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={currentColorKey(m) === c}
+                                className={'swatch' + (currentColorKey(m) === c ? ' on' : '')}
+                                style={{ background: c }}
+                                onClick={() => {
+                                  onSetMemberColor(m.id, c)
+                                  setPickerFor(null)
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </span>
                   ) : (
                     <span className="dot-sm" style={{ background: colorOf(m) }} />
                   )}
