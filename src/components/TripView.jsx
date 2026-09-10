@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
-import { PALETTE, autoColorMap, DEFAULT_ICON } from '../lib/palette'
+import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
 
 export default function TripView({
@@ -186,7 +186,7 @@ export default function TripView({
             const out = rec.share - rec.back
             const pct = rec.share > 0 ? Math.round((rec.back / rec.share) * 100) : 0
             return (
-              <div className="bal" key={m.id}>
+              <div className="bal" key={m.id} style={{ '--c': colorOf(m) }}>
                 <div className="bal-name">
                   {ownerView ? (
                     <span className="color-picker">
@@ -338,28 +338,25 @@ export default function TripView({
                     }
                     const isPaid = !!s.paid_at
                     const allowed = ownerView || (m && m.user_id === userId)
-                    const dot = <span className="chip-dot" style={{ background: colorOf(m) }} />
+                    const c = colorOf(m)
+                    const style = { '--c': c, '--ct': onColor(c) }
+                    const cls = 'chip friend' + (isPaid ? ' paid' : '')
                     if (!allowed) {
                       return (
-                        <span
-                          className={'chip' + (isPaid ? ' paid' : '')}
-                          key={s.id}
-                          title={T.chipLockedTitle}
-                        >
-                          {dot} {label} <span className="num">{amt}</span>{' '}
-                          <span className="tick">✓</span>
+                        <span className={cls} key={s.id} style={style} title={T.chipLockedTitle}>
+                          {label} <span className="num">{amt}</span> <span className="tick">✓</span>
                         </span>
                       )
                     }
                     return (
                       <button
-                        className={'chip' + (isPaid ? ' paid' : '')}
+                        className={cls}
                         key={s.id}
+                        style={style}
                         title={isPaid ? T.chipPaidTitle : T.chipUnpaidTitle}
                         onClick={() => onToggleShare(s.id, !isPaid)}
                       >
-                        {dot} {label} <span className="num">{amt}</span>{' '}
-                        <span className="tick">✓</span>
+                        {label} <span className="num">{amt}</span> <span className="tick">✓</span>
                       </button>
                     )
                   })}

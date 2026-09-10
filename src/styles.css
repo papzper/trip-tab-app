@@ -549,7 +549,8 @@ section.block > h3 {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 14px 16px;
+  padding: 14px 16px 14px 18px;
+  box-shadow: inset 3px 0 0 var(--c, transparent);
 }
 .bal-name {
   font-weight: 600;
@@ -760,19 +761,6 @@ section.block > h3 {
 .chip .num {
   font-size: 12px;
 }
-button.chip:hover {
-  border-color: var(--good);
-  color: var(--ink);
-}
-.chip.paid {
-  background: var(--good-soft);
-  border-color: color-mix(in srgb, var(--good) 42%, transparent);
-  color: var(--good);
-}
-.chip.you {
-  background: transparent;
-  border-style: dashed;
-}
 .chip .tick {
   opacity: 0;
   font-weight: 700;
@@ -780,11 +768,31 @@ button.chip:hover {
 .chip.paid .tick {
   opacity: 1;
 }
-.chip-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
+.chip.you {
+  background: transparent;
+  border-style: dashed;
+}
+
+/* friend colour-coded capsule: outlined when unpaid, filled when paid */
+.chip.friend {
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--c) 55%, var(--line-strong));
+  color: color-mix(in srgb, var(--c) 70%, var(--ink));
+}
+button.chip.friend:hover {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  color: color-mix(in srgb, var(--c) 82%, var(--ink));
+}
+.chip.friend.paid {
+  background: var(--c);
+  border-color: var(--c);
+  color: var(--ct, #fff);
+  font-weight: 600;
+}
+button.chip.friend.paid:hover {
+  background: var(--c);
+  color: var(--ct, #fff);
 }
 
 .icon-grid {
@@ -883,6 +891,11 @@ button.chip:hover {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-active);
+}
+.who-chips label.who-friend:has(input:checked) {
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  border-color: var(--c);
+  color: color-mix(in srgb, var(--c) 78%, var(--ink));
 }
 .who-chips input {
   accent-color: var(--accent);

@@ -150,7 +150,11 @@ export default function ExpenseForm({ members, userId, currency, colorOf, initia
             <div className="who-label">{T.whoShares}</div>
             <div className="who-chips">
               {members.map((m) => (
-                <label key={m.id}>
+                <label
+                  key={m.id}
+                  className={m.is_owner ? undefined : 'who-friend'}
+                  style={m.is_owner || !colorOf ? undefined : { '--c': colorOf(m) }}
+                >
                   <input type="checkbox" checked={parts.has(m.id)} onChange={() => togglePart(m.id)} />
                   {colorOf && <span className="dot-sm" style={{ background: colorOf(m) }} />}
                   {nameOf(m)}
