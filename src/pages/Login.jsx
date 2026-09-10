@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../auth.jsx'
 import { T } from '../i18n'
+import Spike from '../components/Spike.jsx'
 
 export default function Login() {
   const { user, loading } = useAuth()
@@ -46,7 +47,7 @@ export default function Login() {
     <div className="auth-wrap">
       <div className="auth-card">
         <div className="brand brand-lg">
-          <span className="dot" />
+          <Spike size={22} />
           <h1>{T.brand}</h1>
         </div>
         <p className="auth-sub">{T.signInSub}</p>

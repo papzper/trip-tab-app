@@ -5,6 +5,7 @@ import { useAuth, signOut } from '../auth.jsx'
 import { useToast } from '../components/Toasts.jsx'
 import { T } from '../i18n'
 import TripView from '../components/TripView.jsx'
+import Spike from '../components/Spike.jsx'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
 const SEL_KEY = 'tripTab.selected'
@@ -239,7 +240,7 @@ export default function Home() {
     <div className="app">
       <aside className="rail">
         <div className="brand">
-          <span className="dot" />
+          <Spike size={18} />
           <h1>{T.brand}</h1>
         </div>
 
