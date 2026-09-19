@@ -80,6 +80,16 @@ export default function Itinerary({ tripId }) {
     },
     [pinsByDay, tripId, toast]
   )
+  // The map-click and search listeners below are attached once (guarded by
+  // mapRef.current / autocompleteRef.current so they don't get re-bound on
+  // every render) and would otherwise close over the addPin from that first
+  // render forever -- a stale pinsByDay snapshot, so every pin added later
+  // recomputes the same nextOrder and collides on sort_order. Route through a
+  // ref so they always call the current addPin.
+  const addPinRef = useRef(addPin)
+  useEffect(() => {
+    addPinRef.current = addPin
+  }, [addPin])
 
   // ---- load + realtime -----------------------------------------------------
   const load = useCallback(async () => {
@@ -134,7 +144,7 @@ export default function Itinerary({ tripId }) {
             return
           }
           const name = window.prompt(T.pinNamePrompt)
-          if (name && name.trim()) addPin(dayId, name.trim(), e.latLng.lat(), e.latLng.lng())
+          if (name && name.trim()) addPinRef.current(dayId, name.trim(), e.latLng.lat(), e.latLng.lng())
         })
         mapRef.current = map
         setMapReady(true)
@@ -143,7 +153,7 @@ export default function Itinerary({ tripId }) {
     return () => {
       cancelled = true
     }
-  }, [addPin, toast])
+  }, [toast])
 
   // ---- search box (PlaceAutocompleteElement -- the legacy Autocomplete
   // widget isn't available to Google Cloud projects created after March 2025) --
@@ -163,12 +173,12 @@ export default function Itinerary({ tripId }) {
       }
       const lat = place.location.lat()
       const lng = place.location.lng()
-      addPin(activeDayRef.current, place.displayName || place.formattedAddress, lat, lng, place.formattedAddress)
+      addPinRef.current(activeDayRef.current, place.displayName || place.formattedAddress, lat, lng, place.formattedAddress)
       el.value = ''
       mapRef.current.panTo({ lat, lng })
       mapRef.current.setZoom(15)
     })
-  }, [mapReady, addPin, toast])
+  }, [mapReady, toast])
 
   // ---- render markers ----------------------------------------------------
   useEffect(() => {
