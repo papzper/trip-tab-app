@@ -1096,6 +1096,10 @@ button.chip.friend.paid:hover {
   border-color: var(--c, var(--accent));
   background: var(--surface-2);
 }
+.day-chip.is-editing {
+  border-style: dashed;
+  border-color: var(--accent);
+}
 .day-chip .dot {
   width: 8px;
   height: 8px;
@@ -1116,10 +1120,15 @@ button.chip.friend.paid:hover {
   color: var(--ink-faint);
   font-size: 11px;
 }
+.day-edit,
 .day-del {
   color: var(--ink-faint);
   padding: 2px 4px;
   border-radius: 50%;
+}
+.day-edit:hover {
+  background: var(--surface-3);
+  color: var(--accent);
 }
 .day-del:hover {
   background: var(--surface-3);

@@ -26,6 +26,7 @@ export default function Itinerary({ tripId }) {
   const [addMode, setAddMode] = useState(false)
   const [newDate, setNewDate] = useState(todayISO())
   const [newLabel, setNewLabel] = useState('')
+  const [editingDayId, setEditingDayId] = useState(null)
 
   const mapElRef = useRef(null)
   const mapRef = useRef(null)
@@ -44,6 +45,13 @@ export default function Itinerary({ tripId }) {
   useEffect(() => {
     addModeRef.current = addMode
   }, [addMode])
+  useEffect(() => {
+    if (editingDayId && !days.some((d) => d.id === editingDayId)) {
+      setEditingDayId(null)
+      setNewLabel('')
+      setNewDate(todayISO())
+    }
+  }, [days, editingDayId])
 
   const dayColors = useMemo(() => autoColorMap(days), [days])
   const colorOfDay = useCallback((id) => dayColors[id] || PALETTE[0], [dayColors])
@@ -242,9 +250,36 @@ export default function Itinerary({ tripId }) {
   }, [addMode, mapReady])
 
   // ---- day actions --------------------------------------------------------
-  async function submitAddDay(e) {
+  function startEditDay(day) {
+    setEditingDayId(day.id)
+    setNewDate(day.day_date)
+    setNewLabel(day.label || '')
+  }
+
+  function cancelEditDay() {
+    setEditingDayId(null)
+    setNewLabel('')
+    setNewDate(todayISO())
+  }
+
+  async function submitDayForm(e) {
     e.preventDefault()
     if (!newDate) return
+
+    if (editingDayId) {
+      const { error } = await supabase
+        .from('trip_days')
+        .update({ day_date: newDate, label: newLabel.trim() || null })
+        .eq('id', editingDayId)
+      if (error) {
+        toast(error.code === '23505' ? T.dupDayDate : error.message, true)
+        return
+      }
+      cancelEditDay()
+      toast(T.tDayUpdated)
+      return
+    }
+
     const { data, error } = await supabase
       .from('trip_days')
       .insert({ trip_id: tripId, day_date: newDate, label: newLabel.trim() || null })
@@ -319,7 +354,7 @@ export default function Itinerary({ tripId }) {
           {days.map((d) => (
             <button
               key={d.id}
-              className="day-chip"
+              className={'day-chip' + (d.id === editingDayId ? ' is-editing' : '')}
               style={{ '--c': colorOfDay(d.id) }}
               aria-current={d.id === activeDayId}
               onClick={() => setActiveDayId(d.id)}
@@ -328,6 +363,17 @@ export default function Itinerary({ tripId }) {
               <span className="day-chip-text">
                 <span className="date">{fmtDate(d.day_date)}</span>
                 {d.label && <span className="label">{d.label}</span>}
+              </span>
+              <span
+                className="day-edit"
+                role="button"
+                title={T.editDay}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  startEditDay(d)
+                }}
+              >
+                ✎
               </span>
               <span
                 className="day-del"
@@ -344,7 +390,7 @@ export default function Itinerary({ tripId }) {
           ))}
           {days.length === 0 && <div className="rail-note">{T.noDays}</div>}
         </div>
-        <form className="add-day" onSubmit={submitAddDay}>
+        <form className="add-day" onSubmit={submitDayForm}>
           <input
             className="in"
             type="date"
@@ -359,8 +405,13 @@ export default function Itinerary({ tripId }) {
             onChange={(e) => setNewLabel(e.target.value)}
           />
           <button className="btn sm" type="submit">
-            {T.addDay}
+            {editingDayId ? T.saveDayChanges : T.addDay}
           </button>
+          {editingDayId && (
+            <button type="button" className="btn sm ghost" onClick={cancelEditDay}>
+              {T.cancel}
+            </button>
+          )}
         </form>
       </div>
 

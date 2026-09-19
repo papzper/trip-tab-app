@@ -155,6 +155,8 @@ export const T = {
   dayLabelPh: 'ชื่อวัน เช่น กรุงเทพฯ (ไม่ใส่ก็ได้)',
   noDays: 'ยังไม่มีวันเดินทาง เพิ่มวันแรกด้านบน',
   delDay: 'ลบวันนี้',
+  editDay: 'แก้ไขวันที่',
+  saveDayChanges: 'บันทึกวันที่',
   confirmDelDay: (label) => `ลบ “${label}” และหมุดทั้งหมดในวันนี้หรือไม่?`,
   dupDayDate: 'มีวันที่นี้อยู่แล้ว',
 
@@ -177,6 +179,7 @@ export const T = {
     'ยังไม่ได้ตั้งค่า Google Maps — ใส่ VITE_GOOGLE_MAPS_API_KEY ใน .env.local แล้วรัน npm run dev ใหม่ (ดูขั้นตอนใน README)',
   planTablesMissing: 'ตารางแผนเที่ยวยังไม่พร้อมใช้งาน',
   tDayAdded: 'เพิ่มวันแล้ว',
+  tDayUpdated: 'แก้ไขวันที่แล้ว',
   tDayDeleted: 'ลบวันแล้ว',
   tPinAdded: (n) => `ปักหมุด ${n} แล้ว`,
   tPinDeleted: 'ลบหมุดแล้ว'
