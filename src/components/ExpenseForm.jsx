@@ -95,10 +95,9 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
   }
 
   return (
-    <section className="block">
-      <div className="add-card">
-        <h3>{editing ? T.editItemTitle : T.addItemTitle}</h3>
-        <form onSubmit={submit}>
+    <div className="add-card">
+      <h3>{editing ? T.editItemTitle : T.addItemTitle}</h3>
+      <form onSubmit={submit}>
           {payerName && (
             <div className="paid-by">
               {T.lblPaidBy}: <strong>{payerName}</strong>
@@ -222,8 +221,7 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
               </button>
             )}
           </div>
-        </form>
-      </div>
-    </section>
+      </form>
+    </div>
   )
 }

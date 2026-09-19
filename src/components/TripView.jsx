@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
 import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
 import Itinerary from './Itinerary.jsx'
+import Modal from './Modal.jsx'
 
 export default function TripView({
   trip,
@@ -28,17 +29,16 @@ export default function TripView({
   const [editing, setEditing] = useState(null)
   const [pickerFor, setPickerFor] = useState(null)
   const [tab, setTab] = useState('expenses')
-  const formRef = useRef(null)
+  const [showAddExpense, setShowAddExpense] = useState(false)
+  const [showAddFriend, setShowAddFriend] = useState(false)
 
   useEffect(() => {
     setEditing(null)
     setPickerFor(null)
     setTab('expenses')
+    setShowAddExpense(false)
+    setShowAddFriend(false)
   }, [trip.id])
-
-  useEffect(() => {
-    if (editing && formRef.current) formRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [editing])
 
   useEffect(() => {
     if (!pickerFor) return
@@ -134,6 +134,12 @@ export default function TripView({
     if (!n) return
     onAddMember(n)
     setFriendName('')
+    setShowAddFriend(false)
+  }
+
+  function closeExpenseModal() {
+    setEditing(null)
+    setShowAddExpense(false)
   }
 
   const sortedExpenses = [...expenses].sort(
@@ -312,20 +318,32 @@ export default function TripView({
         </div>
 
         {ownerView && (
-          <form className="add-friend" onSubmit={addFriend}>
-            <input
-              className="in"
-              placeholder={T.addFriend}
-              value={friendName}
-              onChange={(e) => setFriendName(e.target.value)}
-              required
-            />
-            <button className="btn" type="submit">
-              {T.add}
-            </button>
-          </form>
+          <button type="button" className="btn sm" onClick={() => setShowAddFriend(true)}>
+            + {T.addFriend}
+          </button>
         )}
       </section>
+
+      {showAddFriend && (
+        <Modal onClose={() => setShowAddFriend(false)}>
+          <div className="add-card">
+            <h3>{T.addFriend}</h3>
+            <form className="add-friend" onSubmit={addFriend}>
+              <input
+                className="in"
+                placeholder={T.addFriend}
+                value={friendName}
+                onChange={(e) => setFriendName(e.target.value)}
+                autoFocus
+                required
+              />
+              <button className="btn primary" type="submit">
+                {T.add}
+              </button>
+            </form>
+          </div>
+        </Modal>
+      )}
 
       {/* items */}
       <section className="block">
@@ -427,8 +445,8 @@ export default function TripView({
         </div>
       </section>
 
-      {viewerMember && (
-        <div ref={formRef}>
+      {viewerMember && (showAddExpense || editing) && (
+        <Modal onClose={closeExpenseModal}>
           <ExpenseForm
             key={editing ? editing.id : 'new'}
             members={members}
@@ -451,17 +469,23 @@ export default function TripView({
                   }
                 : null
             }
-            onCancel={() => setEditing(null)}
+            onCancel={closeExpenseModal}
             onSubmit={(payload) => {
               if (editing) {
                 onUpdateExpense(editing.id, payload)
-                setEditing(null)
               } else {
                 onAddExpense(payload)
               }
+              closeExpenseModal()
             }}
           />
-        </div>
+        </Modal>
+      )}
+
+      {viewerMember && (
+        <button type="button" className="fab" title={T.addItemTitle} onClick={() => setShowAddExpense(true)}>
+          +
+        </button>
       )}
         </>
       )}
