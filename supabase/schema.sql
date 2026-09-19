@@ -416,7 +416,7 @@ create index if not exists trip_days_trip_idx on public.trip_days(trip_id);
 -- OLD row for update/delete events; by default Postgres only replicates the
 -- primary key in the old row, so trip_id is missing and the filter silently
 -- drops the event. FULL makes the whole old row available to match against.
-alter table public.trip_days set replica identity full;
+alter table public.trip_days replica identity full;
 
 create table if not exists public.trip_pins (
   id           uuid primary key default gen_random_uuid(),
@@ -431,7 +431,7 @@ create table if not exists public.trip_pins (
   created_at   timestamptz not null default now()
 );
 alter table public.trip_pins enable row level security;
-alter table public.trip_pins set replica identity full;
+alter table public.trip_pins replica identity full;
 create index if not exists trip_pins_trip_idx on public.trip_pins(trip_id);
 create index if not exists trip_pins_day_idx  on public.trip_pins(day_id);
 
