@@ -1142,6 +1142,7 @@ button.chip.friend.paid:hover {
 }
 .itin-map-wrap {
   position: relative;
+  min-width: 0;
   height: 460px;
   border-radius: var(--radius);
   overflow: hidden;
@@ -1191,9 +1192,11 @@ button.chip.friend.paid:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 .search-box gmp-place-autocomplete {
   width: 100%;
+  min-width: 0;
 }
 .pin-list {
   display: flex;
@@ -1255,7 +1258,12 @@ button.chip.friend.paid:hover {
    an earlier @media block loses the cascade to a later unconditional one. */
 @media (max-width: 860px) {
   .itin-layout {
-    grid-template-columns: 1fr;
+    /* plain `1fr` is shorthand for minmax(auto, 1fr) -- its automatic
+       minimum is the min-content width of whatever's inside (here, the
+       Google Places search widget), which silently forced this column
+       wider than the screen on real phones. minmax(0, 1fr) removes that
+       floor so the column can actually shrink to fit. */
+    grid-template-columns: minmax(0, 1fr);
   }
   .itin-map-wrap {
     height: 320px;
