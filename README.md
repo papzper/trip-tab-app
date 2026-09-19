@@ -58,11 +58,36 @@ In **Authentication → URL Configuration**, set:
 - **Redirect URLs**: add both `http://localhost:5173/**` and, later,
   `https://your-domain.com/**`.
 
-## 4. Run it locally
+## 4. Turn on the itinerary map (Google Maps)
+
+The **แผนเที่ยว** (itinerary) tab pins places per day on a Google Map. It needs
+its own API key:
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create/select a
+   project, then **Billing** → link a payment method (required to use the API at
+   all, but everyday personal use stays well within the **$200/month free
+   credit** — practically $0).
+2. **APIs & Services → Library** → enable **Maps JavaScript API** and
+   **Places API (New)** (not the older "Places API" — the itinerary tab's
+   search box uses the new `PlaceAutocompleteElement`, which specifically
+   needs the "(New)" one; enabling can take a couple of minutes to propagate).
+3. **APIs & Services → Credentials → Create credentials → API key.** Restrict it:
+   - **Application restrictions → HTTP referrers**: `http://localhost:5173/*`,
+     and your production domain once deployed.
+   - **API restrictions**: limit to the two APIs above (Maps JavaScript API,
+     Places API (New)).
+4. Optional but recommended: **Billing → Budgets & alerts** → set a small budget
+   alert as a tripwire.
+5. Add the key to `.env.local` as `VITE_GOOGLE_MAPS_API_KEY`.
+
+Without this key, the itinerary tab shows a setup notice instead of the map —
+the rest of the app (expenses) works fine regardless.
+
+## 5. Run it locally
 
 ```bash
 cd trip-tab-app
-cp .env.example .env.local      # then edit .env.local with the two values from step 2
+cp .env.example .env.local      # then edit .env.local with the values from steps 2 and 4
 npm install                     # dependencies are already vendored, but this is safe to run
 npm run dev
 ```
@@ -73,15 +98,16 @@ Open <http://localhost:5173>, sign in, and create your first trip.
 > esbuild for another platform"), your npm blocked its install script. Fix it with
 > `npm rebuild esbuild` (or `node node_modules/esbuild/install.js`), then retry.
 
-## 5. Deploy (Vercel)
+## 6. Deploy (Vercel)
 
 1. Push this folder to a GitHub repo.
 2. In [Vercel](https://vercel.com): **New Project** → import the repo. Framework
    preset **Vite** is detected automatically (`vercel.json` handles SPA routing).
-3. Add the two environment variables (`VITE_SUPABASE_URL`,
-   `VITE_SUPABASE_ANON_KEY`) in the Vercel project settings.
+3. Add the environment variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+   `VITE_GOOGLE_MAPS_API_KEY`) in the Vercel project settings.
 4. Deploy. Then go back to Supabase → **Authentication → URL Configuration** and
-   set the **Site URL** / **Redirect URLs** to your new Vercel domain.
+   set the **Site URL** / **Redirect URLs** to your new Vercel domain — and add
+   the new domain to the Google Maps API key's HTTP referrer restrictions.
 
 Netlify works the same way — `public/_redirects` is already included for it.
 

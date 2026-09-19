@@ -1,0 +1,416 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { supabase } from '../supabaseClient'
+import { loadGoogleMaps, mapsConfigured, pinIcon } from '../googleMapsClient'
+import { useToast } from './Toasts.jsx'
+import { T } from '../i18n'
+import { fmtDate, todayISO } from '../lib/format'
+import { PALETTE, autoColorMap } from '../lib/palette'
+
+const THAILAND_CENTER = { lat: 13.7563, lng: 100.5018 }
+// Postgres raw code for an undefined table, or PostgREST's own
+// "not in schema cache" code -- either means schema.sql hasn't been (re)run yet.
+function isMissingTable(error) {
+  return error && (error.code === '42P01' || error.code === 'PGRST205')
+}
+
+export default function Itinerary({ tripId }) {
+  const toast = useToast()
+
+  const [days, setDays] = useState([])
+  const [pins, setPins] = useState([])
+  const [ready, setReady] = useState(false)
+  const [setupMissing, setSetupMissing] = useState(false)
+  const [mapReady, setMapReady] = useState(false)
+  const [activeDayId, setActiveDayId] = useState(null)
+  const [showAllDays, setShowAllDays] = useState(false)
+  const [addMode, setAddMode] = useState(false)
+  const [newDate, setNewDate] = useState(todayISO())
+  const [newLabel, setNewLabel] = useState('')
+
+  const mapElRef = useRef(null)
+  const mapRef = useRef(null)
+  const markersRef = useRef([])
+  const polylinesRef = useRef([])
+  const markerByPinRef = useRef(new Map())
+  const infoWindowRef = useRef(null)
+  const searchBoxRef = useRef(null)
+  const autocompleteRef = useRef(null)
+  const activeDayRef = useRef(null)
+  const addModeRef = useRef(false)
+
+  useEffect(() => {
+    activeDayRef.current = activeDayId
+  }, [activeDayId])
+  useEffect(() => {
+    addModeRef.current = addMode
+  }, [addMode])
+
+  const dayColors = useMemo(() => autoColorMap(days), [days])
+  const colorOfDay = useCallback((id) => dayColors[id] || PALETTE[0], [dayColors])
+
+  const pinsByDay = useMemo(() => {
+    const map = {}
+    for (const p of pins) {
+      ;(map[p.day_id] ||= []).push(p)
+    }
+    for (const id in map) map[id].sort((a, b) => a.sort_order - b.sort_order)
+    return map
+  }, [pins])
+
+  const addPin = useCallback(
+    async (dayId, name, lat, lng, note) => {
+      const dayPins = pinsByDay[dayId] || []
+      const nextOrder = dayPins.length ? dayPins[dayPins.length - 1].sort_order + 1 : 0
+      const { data: userRes } = await supabase.auth.getUser()
+      const { error } = await supabase.from('trip_pins').insert({
+        trip_id: tripId,
+        day_id: dayId,
+        name,
+        note: note || null,
+        lat,
+        lng,
+        sort_order: nextOrder,
+        created_by: userRes?.user?.id || null
+      })
+      if (error) {
+        toast(error.message, true)
+        return
+      }
+      toast(T.tPinAdded(name))
+    },
+    [pinsByDay, tripId, toast]
+  )
+
+  // ---- load + realtime -----------------------------------------------------
+  const load = useCallback(async () => {
+    const [dRes, pRes] = await Promise.all([
+      supabase.from('trip_days').select('*').eq('trip_id', tripId).order('day_date', { ascending: true }),
+      supabase.from('trip_pins').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true })
+    ])
+    if (isMissingTable(dRes.error) || isMissingTable(pRes.error)) {
+      setSetupMissing(true)
+      setReady(true)
+      return
+    }
+    setSetupMissing(false)
+    const nextDays = dRes.data || []
+    setDays(nextDays)
+    setPins(pRes.data || [])
+    setActiveDayId((cur) => (cur && nextDays.some((d) => d.id === cur) ? cur : nextDays[0]?.id || null))
+    setReady(true)
+  }, [tripId])
+
+  useEffect(() => {
+    if (!mapsConfigured) return
+    setReady(false)
+    load()
+    const channel = supabase
+      .channel('itin-' + tripId)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_days', filter: 'trip_id=eq.' + tripId }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_pins', filter: 'trip_id=eq.' + tripId }, load)
+      .subscribe()
+    return () => supabase.removeChannel(channel)
+  }, [tripId, load])
+
+  // ---- map init --------------------------------------------------------
+  useEffect(() => {
+    if (!mapsConfigured || !mapElRef.current || mapRef.current) return
+    let cancelled = false
+    loadGoogleMaps()
+      .then(() => {
+        if (cancelled || !mapElRef.current || mapRef.current) return
+        const map = new google.maps.Map(mapElRef.current, {
+          center: THAILAND_CENTER,
+          zoom: 6,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false
+        })
+        map.addListener('click', (e) => {
+          if (!addModeRef.current) return
+          const dayId = activeDayRef.current
+          if (!dayId) {
+            toast(T.selectDayFirst, true)
+            return
+          }
+          const name = window.prompt(T.pinNamePrompt)
+          if (name && name.trim()) addPin(dayId, name.trim(), e.latLng.lat(), e.latLng.lng())
+        })
+        mapRef.current = map
+        setMapReady(true)
+      })
+      .catch((err) => toast(err.message, true))
+    return () => {
+      cancelled = true
+    }
+  }, [addPin, toast])
+
+  // ---- search box (PlaceAutocompleteElement -- the legacy Autocomplete
+  // widget isn't available to Google Cloud projects created after March 2025) --
+  useEffect(() => {
+    if (!mapReady || !searchBoxRef.current || autocompleteRef.current) return
+    const el = new google.maps.places.PlaceAutocompleteElement()
+    el.setAttribute('placeholder', T.searchPlacePh)
+    searchBoxRef.current.appendChild(el)
+    autocompleteRef.current = el
+    el.addEventListener('gmp-select', async ({ placePrediction }) => {
+      const place = placePrediction.toPlace()
+      await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] })
+      if (!place.location) return
+      if (!activeDayRef.current) {
+        toast(T.selectDayFirst, true)
+        return
+      }
+      const lat = place.location.lat()
+      const lng = place.location.lng()
+      addPin(activeDayRef.current, place.displayName || place.formattedAddress, lat, lng, place.formattedAddress)
+      el.value = ''
+      mapRef.current.panTo({ lat, lng })
+      mapRef.current.setZoom(15)
+    })
+  }, [mapReady, addPin, toast])
+
+  // ---- render markers ----------------------------------------------------
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    markersRef.current.forEach((m) => m.setMap(null))
+    markersRef.current = []
+    polylinesRef.current.forEach((p) => p.setMap(null))
+    polylinesRef.current = []
+    markerByPinRef.current.clear()
+
+    const dayIds = showAllDays ? days.map((d) => d.id) : activeDayId ? [activeDayId] : []
+    const bounds = new google.maps.LatLngBounds()
+    let count = 0
+
+    dayIds.forEach((dayId) => {
+      const dayPins = pinsByDay[dayId] || []
+      const color = colorOfDay(dayId)
+      const path = dayPins.map((p) => ({ lat: p.lat, lng: p.lng }))
+      path.forEach((pos) => bounds.extend(pos))
+      count += path.length
+      if (path.length > 1) {
+        const line = new google.maps.Polyline({
+          path,
+          map,
+          strokeOpacity: 0,
+          icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.7, strokeColor: color, scale: 3 }, offset: '0', repeat: '10px' }]
+        })
+        polylinesRef.current.push(line)
+      }
+      dayPins.forEach((p, i) => {
+        const marker = new google.maps.Marker({
+          position: { lat: p.lat, lng: p.lng },
+          map,
+          icon: pinIcon(color, i + 1),
+          title: p.name
+        })
+        marker.addListener('click', () => {
+          if (!infoWindowRef.current) infoWindowRef.current = new google.maps.InfoWindow()
+          infoWindowRef.current.setContent(
+            `<strong>${escapeHtml(p.name)}</strong>${p.note ? '<br>' + escapeHtml(p.note) : ''}`
+          )
+          infoWindowRef.current.open({ map, anchor: marker })
+        })
+        markersRef.current.push(marker)
+        markerByPinRef.current.set(p.id, marker)
+      })
+    })
+
+    if (count === 1) {
+      map.setCenter(bounds.getCenter())
+      map.setZoom(15)
+    } else if (count > 1) {
+      map.fitBounds(bounds, 32)
+    }
+  }, [days, pinsByDay, activeDayId, showAllDays, colorOfDay, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (map) map.setOptions({ draggableCursor: addMode ? 'crosshair' : null })
+  }, [addMode, mapReady])
+
+  // ---- day actions --------------------------------------------------------
+  async function submitAddDay(e) {
+    e.preventDefault()
+    if (!newDate) return
+    const { data, error } = await supabase
+      .from('trip_days')
+      .insert({ trip_id: tripId, day_date: newDate, label: newLabel.trim() || null })
+      .select('id')
+      .single()
+    if (error) {
+      toast(error.code === '23505' ? T.dupDayDate : error.message, true)
+      return
+    }
+    setNewLabel('')
+    setActiveDayId(data.id)
+    toast(T.tDayAdded)
+  }
+
+  async function deleteDay(day) {
+    const label = day.label || fmtDate(day.day_date)
+    if (!window.confirm(T.confirmDelDay(label))) return
+    const { error } = await supabase.from('trip_days').delete().eq('id', day.id)
+    if (error) return toast(error.message, true)
+    toast(T.tDayDeleted)
+  }
+
+  // ---- pin actions --------------------------------------------------------
+  async function deletePin(pin) {
+    if (!window.confirm(T.confirmDelPin(pin.name))) return
+    const { error } = await supabase.from('trip_pins').delete().eq('id', pin.id)
+    if (error) return toast(error.message, true)
+    toast(T.tPinDeleted)
+  }
+
+  async function movePin(pin, dir) {
+    const list = pinsByDay[pin.day_id] || []
+    const idx = list.findIndex((p) => p.id === pin.id)
+    const swapIdx = idx + dir
+    if (idx < 0 || swapIdx < 0 || swapIdx >= list.length) return
+    const other = list[swapIdx]
+    const [a, b] = [
+      { id: pin.id, sort_order: other.sort_order },
+      { id: other.id, sort_order: pin.sort_order }
+    ]
+    const [r1, r2] = await Promise.all([
+      supabase.from('trip_pins').update({ sort_order: a.sort_order }).eq('id', a.id),
+      supabase.from('trip_pins').update({ sort_order: b.sort_order }).eq('id', b.id)
+    ])
+    if (r1.error || r2.error) toast((r1.error || r2.error).message, true)
+  }
+
+  function focusPin(pin) {
+    const map = mapRef.current
+    const marker = markerByPinRef.current.get(pin.id)
+    if (!map || !marker) return
+    map.panTo(marker.getPosition())
+    if (map.getZoom() < 14) map.setZoom(14)
+    google.maps.event.trigger(marker, 'click')
+  }
+
+  const activeDayPins = activeDayId ? pinsByDay[activeDayId] || [] : []
+
+  if (!mapsConfigured) {
+    return <div className="empty plan-setup">{T.mapsKeyMissing}</div>
+  }
+  if (ready && setupMissing) {
+    return <div className="empty plan-setup">{T.planSetupMissing}</div>
+  }
+
+  return (
+    <div className={ready ? 'itin' : 'itin is-loading'}>
+      <p className="plan-intro">{T.planIntro}</p>
+
+      <div className="itin-days">
+        <div className="day-chips">
+          {days.map((d) => (
+            <button
+              key={d.id}
+              className="day-chip"
+              style={{ '--c': colorOfDay(d.id) }}
+              aria-current={d.id === activeDayId}
+              onClick={() => setActiveDayId(d.id)}
+            >
+              <span className="dot" />
+              <span className="day-chip-text">
+                <span className="date">{fmtDate(d.day_date)}</span>
+                {d.label && <span className="label">{d.label}</span>}
+              </span>
+              <span
+                className="day-del"
+                role="button"
+                title={T.delDay}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  deleteDay(d)
+                }}
+              >
+                ✕
+              </span>
+            </button>
+          ))}
+          {days.length === 0 && <div className="rail-note">{T.noDays}</div>}
+        </div>
+        <form className="add-day" onSubmit={submitAddDay}>
+          <input
+            className="in"
+            type="date"
+            value={newDate}
+            onChange={(e) => setNewDate(e.target.value)}
+            required
+          />
+          <input
+            className="in"
+            placeholder={T.dayLabelPh}
+            value={newLabel}
+            onChange={(e) => setNewLabel(e.target.value)}
+          />
+          <button className="btn sm" type="submit">
+            {T.addDay}
+          </button>
+        </form>
+      </div>
+
+      <div className="itin-layout">
+        <div className="itin-map-wrap">
+          <div className="itin-map" ref={mapElRef} />
+          <div className="map-toolbar">
+            <button
+              type="button"
+              className={'btn sm' + (addMode ? ' primary' : '')}
+              onClick={() => setAddMode((v) => !v)}
+            >
+              {addMode ? T.cancelAddPin : T.addPinMode}
+            </button>
+            <label className="check">
+              <input type="checkbox" checked={showAllDays} onChange={(e) => setShowAllDays(e.target.checked)} />
+              {T.showAllDays}
+            </label>
+          </div>
+          {addMode && <div className="map-hint">{T.clickToAddPin}</div>}
+        </div>
+
+        <div className="itin-side">
+          <div className="search-box" ref={searchBoxRef} />
+
+          <div className="pin-list">
+            {activeDayPins.length === 0 && <div className="rail-note">{T.noPinsForDay}</div>}
+            {activeDayPins.map((p, i) => (
+              <div className="pin-row" key={p.id} style={{ '--c': colorOfDay(p.day_id) }}>
+                <span className="pin-num">{i + 1}</span>
+                <button type="button" className="pin-main" onClick={() => focusPin(p)}>
+                  <span className="pin-name">{p.name}</span>
+                  {p.note && <span className="pin-note">{p.note}</span>}
+                </button>
+                <div className="pin-act">
+                  <button type="button" className="btn sm ghost" title={T.moveUp} disabled={i === 0} onClick={() => movePin(p, -1)}>
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    title={T.moveDown}
+                    disabled={i === activeDayPins.length - 1}
+                    onClick={() => movePin(p, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button type="button" className="btn sm ghost" title={T.deletePin} onClick={() => deletePin(p)}>
+                    ✕
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}

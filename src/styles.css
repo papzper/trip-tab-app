@@ -1031,4 +1031,227 @@ button.chip.friend.paid:hover {
   .main {
     padding-top: 18px;
   }
+  .itin-layout {
+    grid-template-columns: 1fr;
+  }
+  .itin-map-wrap {
+    height: 320px;
+  }
+}
+
+/* ---------- tabs ---------- */
+.tabbar {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  width: fit-content;
+  margin-bottom: 24px;
+}
+.tab {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 18px;
+  border-radius: var(--radius-pill);
+}
+.tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---------- itinerary / plan ---------- */
+.itin.is-loading {
+  opacity: 0.55;
+}
+.plan-intro {
+  color: var(--ink-soft);
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+.plan-setup {
+  white-space: pre-wrap;
+}
+.itin-days {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.day-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.day-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius-pill);
+  padding: 6px 8px 6px 12px;
+  font-size: 12px;
+  color: var(--ink-body);
+}
+.day-chip[aria-current='true'] {
+  border-color: var(--c, var(--accent));
+  background: var(--surface-2);
+}
+.day-chip .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c, var(--accent));
+  flex: none;
+}
+.day-chip-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+}
+.day-chip-text .date {
+  font-weight: 600;
+}
+.day-chip-text .label {
+  color: var(--ink-faint);
+  font-size: 11px;
+}
+.day-del {
+  color: var(--ink-faint);
+  padding: 2px 4px;
+  border-radius: 50%;
+}
+.day-del:hover {
+  background: var(--surface-3);
+  color: var(--danger);
+}
+.add-day {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.add-day .in:first-child {
+  max-width: 160px;
+}
+
+.itin-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+.itin-map-wrap {
+  position: relative;
+  height: 460px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.itin-map {
+  width: 100%;
+  height: 100%;
+  background: var(--surface-2);
+}
+.map-toolbar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 500;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  padding: 6px;
+  box-shadow: var(--shadow);
+}
+.map-toolbar .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding: 0 4px;
+}
+.map-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 500;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  box-shadow: var(--shadow);
+}
+.itin-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.search-box gmp-place-autocomplete {
+  width: 100%;
+}
+.pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  padding: 6px 8px;
+  background: var(--surface);
+}
+.pin-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c, var(--accent));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.pin-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pin-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pin-note {
+  font-size: 11px;
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin-act {
+  display: flex;
+  gap: 2px;
+  flex: none;
 }

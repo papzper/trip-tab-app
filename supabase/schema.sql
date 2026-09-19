@@ -399,6 +399,49 @@ grant execute on function public.update_expense(uuid, text, integer, date, jsonb
 grant execute on function public.set_share_paid(uuid, boolean)                        to authenticated;
 grant execute on function public.redeem_invite(uuid)                                  to authenticated;
 
+-- ----------------------------------------------------------------------------
+--  trip_days  +  trip_pins  (day-by-day itinerary planning on a map)
+-- ----------------------------------------------------------------------------
+create table if not exists public.trip_days (
+  id         uuid primary key default gen_random_uuid(),
+  trip_id    uuid not null references public.trips(id) on delete cascade,
+  day_date   date not null,
+  label      text,
+  created_at timestamptz not null default now(),
+  unique (trip_id, day_date)
+);
+alter table public.trip_days enable row level security;
+create index if not exists trip_days_trip_idx on public.trip_days(trip_id);
+
+create table if not exists public.trip_pins (
+  id           uuid primary key default gen_random_uuid(),
+  trip_id      uuid not null references public.trips(id) on delete cascade,
+  day_id       uuid not null references public.trip_days(id) on delete cascade,
+  name         text not null,
+  note         text,
+  lat          double precision not null,
+  lng          double precision not null,
+  sort_order   integer not null default 0,
+  created_by   uuid references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now()
+);
+alter table public.trip_pins enable row level security;
+create index if not exists trip_pins_trip_idx on public.trip_pins(trip_id);
+create index if not exists trip_pins_day_idx  on public.trip_pins(day_id);
+
+-- any trip member can plan together: read + write both tables
+drop policy if exists "trip_days_read"  on public.trip_days;
+drop policy if exists "trip_days_write" on public.trip_days;
+create policy "trip_days_read"  on public.trip_days for select using (public.is_trip_member(trip_id));
+create policy "trip_days_write" on public.trip_days for all
+  using (public.is_trip_member(trip_id)) with check (public.is_trip_member(trip_id));
+
+drop policy if exists "trip_pins_read"  on public.trip_pins;
+drop policy if exists "trip_pins_write" on public.trip_pins;
+create policy "trip_pins_read"  on public.trip_pins for select using (public.is_trip_member(trip_id));
+create policy "trip_pins_write" on public.trip_pins for all
+  using (public.is_trip_member(trip_id)) with check (public.is_trip_member(trip_id));
+
 -- ============================================================================
 --  realtime  (so open tabs update live)
 -- ============================================================================
@@ -408,4 +451,6 @@ begin
   begin execute 'alter publication supabase_realtime add table public.trip_members';   exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.expenses';       exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.expense_shares'; exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.trip_days';      exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.trip_pins';      exception when duplicate_object then null; end;
 end $$;

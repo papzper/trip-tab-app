@@ -3,6 +3,7 @@ import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
 import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
+import Itinerary from './Itinerary.jsx'
 
 export default function TripView({
   trip,
@@ -26,11 +27,13 @@ export default function TripView({
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null)
   const [pickerFor, setPickerFor] = useState(null)
+  const [tab, setTab] = useState('expenses')
   const formRef = useRef(null)
 
   useEffect(() => {
     setEditing(null)
     setPickerFor(null)
+    setTab('expenses')
   }, [trip.id])
 
   useEffect(() => {
@@ -160,6 +163,19 @@ export default function TripView({
         )}
       </div>
 
+      <div className="tabbar" role="tablist">
+        <button role="tab" aria-selected={tab === 'expenses'} className="tab" onClick={() => setTab('expenses')}>
+          {T.tabExpenses}
+        </button>
+        <button role="tab" aria-selected={tab === 'plan'} className="tab" onClick={() => setTab('plan')}>
+          {T.tabPlan}
+        </button>
+      </div>
+
+      {tab === 'plan' && <Itinerary tripId={trip.id} />}
+
+      {tab === 'expenses' && (
+        <>
       {/* summary tiles */}
       <section className="block">
         <div className="tiles">
@@ -446,6 +462,8 @@ export default function TripView({
             }}
           />
         </div>
+      )}
+        </>
       )}
     </div>
   )

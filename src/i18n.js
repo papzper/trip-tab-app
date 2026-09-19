@@ -142,5 +142,42 @@ export const T = {
   promptRename: 'เปลี่ยนชื่อทริป',
 
   envMissing:
-    'ยังไม่ได้ตั้งค่า Supabase — คัดลอก .env.example เป็น .env.local แล้วใส่ค่า URL กับ anon key จากนั้นรัน npm run dev ใหม่'
+    'ยังไม่ได้ตั้งค่า Supabase — คัดลอก .env.example เป็น .env.local แล้วใส่ค่า URL กับ anon key จากนั้นรัน npm run dev ใหม่',
+
+  // tabs
+  tabExpenses: 'ค่าใช้จ่าย',
+  tabPlan: 'แผนเที่ยว',
+
+  // itinerary — days
+  planIntro: 'ปักหมุดที่เที่ยวแยกตามวัน ช่วยกันวางแผนได้ทั้งทริป',
+  daysTitle: 'วันเดินทาง',
+  addDay: 'เพิ่มวัน',
+  dayLabelPh: 'ชื่อวัน เช่น กรุงเทพฯ (ไม่ใส่ก็ได้)',
+  noDays: 'ยังไม่มีวันเดินทาง เพิ่มวันแรกด้านบน',
+  delDay: 'ลบวันนี้',
+  confirmDelDay: (label) => `ลบ “${label}” และหมุดทั้งหมดในวันนี้หรือไม่?`,
+  dupDayDate: 'มีวันที่นี้อยู่แล้ว',
+
+  // itinerary — pins
+  searchPlacePh: 'ค้นหาสถานที่…',
+  clickToAddPin: 'คลิกบนแผนที่เพื่อปักหมุด',
+  addPinMode: 'ปักหมุดบนแผนที่',
+  cancelAddPin: 'ยกเลิกการปักหมุด',
+  pinNamePrompt: 'ชื่อสถานที่นี้',
+  noPinsForDay: 'วันนี้ยังไม่มีหมุด ค้นหาหรือคลิกบนแผนที่เพื่อเพิ่ม',
+  moveUp: 'ย้ายขึ้น',
+  moveDown: 'ย้ายลง',
+  deletePin: 'ลบหมุด',
+  confirmDelPin: (n) => `ลบหมุด “${n}” หรือไม่?`,
+  showAllDays: 'แสดงหมุดทุกวัน',
+  selectDayFirst: 'เลือกวันก่อนปักหมุด',
+  planSetupMissing:
+    'ยังไม่ได้เปิดใช้ฟีเจอร์แผนเที่ยว — คัดลอก supabase/schema.sql ทั้งไฟล์ไปรันใน Supabase SQL Editor อีกครั้ง (ปลอดภัย รันซ้ำได้)',
+  mapsKeyMissing:
+    'ยังไม่ได้ตั้งค่า Google Maps — ใส่ VITE_GOOGLE_MAPS_API_KEY ใน .env.local แล้วรัน npm run dev ใหม่ (ดูขั้นตอนใน README)',
+  planTablesMissing: 'ตารางแผนเที่ยวยังไม่พร้อมใช้งาน',
+  tDayAdded: 'เพิ่มวันแล้ว',
+  tDayDeleted: 'ลบวันแล้ว',
+  tPinAdded: (n) => `ปักหมุด ${n} แล้ว`,
+  tPinDeleted: 'ลบหมุดแล้ว'
 }
