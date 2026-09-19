@@ -1031,12 +1031,6 @@ button.chip.friend.paid:hover {
   .main {
     padding-top: 18px;
   }
-  .itin-layout {
-    grid-template-columns: 1fr;
-  }
-  .itin-map-wrap {
-    height: 320px;
-  }
 }
 
 /* ---------- tabs ---------- */
@@ -1254,4 +1248,16 @@ button.chip.friend.paid:hover {
   display: flex;
   gap: 2px;
   flex: none;
+}
+
+/* Kept as its own block at the end of the file, after the unconditional
+   .itin-layout / .itin-map-wrap rules above -- a same-specificity rule inside
+   an earlier @media block loses the cascade to a later unconditional one. */
+@media (max-width: 860px) {
+  .itin-layout {
+    grid-template-columns: 1fr;
+  }
+  .itin-map-wrap {
+    height: 320px;
+  }
 }
