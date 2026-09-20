@@ -23,13 +23,15 @@ export default function TripView({
   onToggleShare,
   onBulkToggle,
   onCopyInvite,
-  onSetMemberColor
+  onSetMemberColor,
+  onClaimMember
 }) {
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null)
   const [pickerFor, setPickerFor] = useState(null)
   const [tab, setTab] = useState('expenses')
   const [showAddExpense, setShowAddExpense] = useState(false)
+  const [claimPickerFor, setClaimPickerFor] = useState(null)
   const [showAddFriend, setShowAddFriend] = useState(false)
 
   useEffect(() => {
@@ -38,6 +40,7 @@ export default function TripView({
     setTab('expenses')
     setShowAddExpense(false)
     setShowAddFriend(false)
+    setClaimPickerFor(null)
   }, [trip.id])
 
   useEffect(() => {
@@ -48,6 +51,15 @@ export default function TripView({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pickerFor])
+
+  useEffect(() => {
+    if (!claimPickerFor) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setClaimPickerFor(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [claimPickerFor])
 
   const cur = trip.currency
   const viewerMember = members.find((m) => m.user_id === userId)
@@ -120,6 +132,16 @@ export default function TripView({
 
   const otherMembers = members.filter((m) => m.id !== viewerId)
   const owingCount = otherMembers.filter((m) => pairWith(m.id).net !== 0).length
+  // linked accounts a placeholder could be folded into (e.g. someone who
+  // joined via the trip-wide link under their own name instead of claiming
+  // this pre-named placeholder)
+  const linkableMembers = members.filter((m) => m.user_id && !m.is_owner)
+
+  function claimAs(placeholder, target) {
+    if (!window.confirm(T.confirmClaimMember(nameOf(placeholder), nameOf(target)))) return
+    setClaimPickerFor(null)
+    onClaimMember(placeholder.id, target.id)
+  }
 
   function rename() {
     const n = window.prompt(T.promptRename, trip.name)
@@ -304,6 +326,36 @@ export default function TripView({
                     <button className="btn sm ghost" onClick={() => onCopyInvite(m.id)}>
                       {T.copyLink}
                     </button>
+                  )}
+                  {ownerView && !m.is_owner && !m.user_id && linkableMembers.length > 0 && (
+                    <span className="claim-wrap">
+                      <button
+                        className="btn sm ghost"
+                        aria-haspopup="true"
+                        aria-expanded={claimPickerFor === m.id}
+                        onClick={() => setClaimPickerFor(claimPickerFor === m.id ? null : m.id)}
+                      >
+                        {T.claimMemberBtn}
+                      </button>
+                      {claimPickerFor === m.id && (
+                        <>
+                          <div className="pop-backdrop" onClick={() => setClaimPickerFor(null)} />
+                          <div className="pin-menu claim-pop" role="menu">
+                            {linkableMembers.map((lm) => (
+                              <button
+                                key={lm.id}
+                                type="button"
+                                role="menuitem"
+                                className="pin-menu-item"
+                                onClick={() => claimAs(m, lm)}
+                              >
+                                {nameOf(lm)}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </span>
                   )}
                   {ownerView && !m.is_owner && !referenced[m.id] && (
                     <button

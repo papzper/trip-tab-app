@@ -80,6 +80,11 @@ export const T = {
   addFriend: 'เพิ่มเพื่อน',
   invitePending: 'ยังไม่ได้เชื่อมบัญชี',
   inviteLinked: 'เชื่อมบัญชีแล้ว',
+  claimMemberBtn: 'ผูกกับคนที่เข้าร่วมแล้ว',
+  claimMemberTitle: 'คนนี้คือใครที่เข้าร่วมทริปแล้ว?',
+  claimMemberHint: (name) => `ประวัติค่าใช้จ่ายเดิมของ "${name}" จะย้ายไปรวมกับบัญชีที่คุณเลือก`,
+  claimMemberEmpty: 'ยังไม่มีใครกดลิงก์เชิญเข้าร่วมเลย — ส่งลิงก์เชิญให้เพื่อนกดก่อน',
+  confirmClaimMember: (placeholder, real) => `ผูก "${placeholder}" เข้ากับบัญชีของ "${real}"? ประวัติค่าใช้จ่ายเดิมจะย้ายไปรวมกันหมด และแถว "${real}" จะถูกลบ`,
 
   // items
   itemsTitle: 'รายการค่าใช้จ่าย',
@@ -125,6 +130,7 @@ export const T = {
   tTripDeleted: 'ลบทริปแล้ว',
   tFriendAdded: (n) => `เพิ่ม ${n} แล้ว`,
   tFriendRemoved: 'ลบเพื่อนแล้ว',
+  tMemberClaimed: 'ผูกบัญชีแล้ว — ประวัติค่าใช้จ่ายเดิมย้ายมารวมกันแล้ว',
   tItemAdded: 'เพิ่มรายการแล้ว',
   tItemUpdated: 'อัปเดตรายการแล้ว',
   tItemDeleted: 'ลบรายการแล้ว',

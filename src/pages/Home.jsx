@@ -236,6 +236,16 @@ export default function Home() {
     }
   }
 
+  async function claimMember(placeholderId, newMemberId) {
+    const { error } = await supabase.rpc('claim_member', {
+      p_placeholder_member: placeholderId,
+      p_new_member: newMemberId
+    })
+    if (error) return fail(error)
+    await loadDetail(selectedId)
+    toast(T.tMemberClaimed)
+  }
+
   const ownerView = !!detail && detail.trip.owner_id === user.id
 
   return (
@@ -335,6 +345,7 @@ export default function Home() {
             onBulkToggle={bulkToggle}
             onCopyInvite={copyInvite}
             onSetMemberColor={setMemberColor}
+            onClaimMember={claimMember}
           />
         )}
       </main>

@@ -393,10 +393,64 @@ begin
 end;
 $$;
 
+-- owner-only: fold a member who joined fresh (via the trip-wide link, so they
+-- got their own new row instead of claiming a pre-named placeholder) into an
+-- existing unlinked placeholder -- moves over anything the new member already
+-- has, points the placeholder at the new member's account, then removes the
+-- now-redundant row. Keeps the placeholder's id so its expense history stays
+-- intact under it.
+create or replace function public.claim_member(p_placeholder_member uuid, p_new_member uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_trip uuid;
+  v_trip_check uuid;
+  v_placeholder_user uuid;
+  v_new_user uuid;
+begin
+  select trip_id, user_id into v_trip, v_placeholder_user
+  from public.trip_members where id = p_placeholder_member;
+  select trip_id, user_id into v_trip_check, v_new_user
+  from public.trip_members where id = p_new_member;
+
+  if v_trip is null or v_trip_check is null or v_trip <> v_trip_check then
+    raise exception 'both members must be in the same trip';
+  end if;
+  if not public.is_trip_owner(v_trip) then
+    raise exception 'only the trip owner can link members';
+  end if;
+  if v_placeholder_user is not null then
+    raise exception 'this friend already has a linked account';
+  end if;
+  if v_new_user is null then
+    raise exception 'the member being merged in has no linked account';
+  end if;
+  if p_placeholder_member = p_new_member then
+    return;
+  end if;
+
+  update public.expenses set paid_by_member_id = p_placeholder_member
+  where paid_by_member_id = p_new_member;
+
+  -- move shares over, but skip any that would collide with a share the
+  -- placeholder already has on the same expense (unique (expense_id, member_id))
+  update public.expense_shares set member_id = p_placeholder_member
+  where member_id = p_new_member
+    and not exists (
+      select 1 from public.expense_shares s2
+      where s2.expense_id = expense_shares.expense_id and s2.member_id = p_placeholder_member
+    );
+  delete from public.expense_shares where member_id = p_new_member;
+
+  update public.trip_members set user_id = v_new_user where id = p_placeholder_member;
+  delete from public.trip_members where id = p_new_member;
+end;
+$$;
+
 grant execute on function public.create_trip(text, text)                              to authenticated;
 grant execute on function public.add_expense(uuid, text, integer, date, jsonb, uuid)  to authenticated;
 grant execute on function public.update_expense(uuid, text, integer, date, jsonb)     to authenticated;
 grant execute on function public.set_share_paid(uuid, boolean)                        to authenticated;
+grant execute on function public.claim_member(uuid, uuid)                             to authenticated;
 grant execute on function public.redeem_invite(uuid)                                  to authenticated;
 
 -- ----------------------------------------------------------------------------

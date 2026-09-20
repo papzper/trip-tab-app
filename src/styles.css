@@ -696,6 +696,13 @@ section.block > h3 {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+.claim-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.claim-pop {
+  min-width: 180px;
+}
 
 .add-friend {
   display: flex;
