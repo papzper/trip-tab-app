@@ -159,6 +159,9 @@ export default function TripView({
         </div>
         {ownerView && (
           <div className="head-actions">
+            <button className="btn sm primary" title={T.copyTripInviteHint} onClick={() => onCopyInvite()}>
+              {T.copyTripInvite}
+            </button>
             <button className="btn sm" onClick={rename}>
               {T.rename}
             </button>

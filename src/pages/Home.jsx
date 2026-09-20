@@ -208,20 +208,20 @@ export default function Home() {
     if (message) toast(message)
   }
 
+  // memberId omitted -> a trip-wide link: anyone who opens it joins as a
+  // brand-new member under their own name (redeem_invite already supports
+  // this when trip_invites.member_id is null). One link, share it anywhere.
   async function copyInvite(memberId) {
     let token
-    const existing = await supabase
-      .from('trip_invites')
-      .select('token')
-      .eq('trip_id', selectedId)
-      .eq('member_id', memberId)
-      .limit(1)
+    let query = supabase.from('trip_invites').select('token').eq('trip_id', selectedId).limit(1)
+    query = memberId ? query.eq('member_id', memberId) : query.is('member_id', null)
+    const existing = await query
     if (existing.data && existing.data.length) {
       token = existing.data[0].token
     } else {
       const created = await supabase
         .from('trip_invites')
-        .insert({ trip_id: selectedId, member_id: memberId })
+        .insert({ trip_id: selectedId, member_id: memberId || null })
         .select('token')
         .single()
       if (created.error) return fail(created.error)
@@ -230,7 +230,7 @@ export default function Home() {
     const url = window.location.origin + '/join/' + token
     try {
       await navigator.clipboard.writeText(url)
-      toast(T.tInviteCopied)
+      toast(memberId ? T.tInviteCopied : T.tTripInviteCopied)
     } catch {
       window.prompt(T.copyLink, url)
     }
