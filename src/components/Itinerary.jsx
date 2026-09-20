@@ -13,6 +13,18 @@ function isMissingTable(error) {
   return error && (error.code === '42P01' || error.code === 'PGRST205')
 }
 
+const PIN_CATEGORIES = [
+  { key: 'sight', icon: '📍', label: T.categorySight },
+  { key: 'stay', icon: '🏨', label: T.categoryStay },
+  { key: 'transport', icon: '🚗', label: T.categoryTransport }
+]
+function categoryOf(key) {
+  return PIN_CATEGORIES.find((c) => c.key === key) || null
+}
+function mapsNavUrl(pin) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + pin.lat + ',' + pin.lng
+}
+
 export default function Itinerary({ tripId }) {
   const toast = useToast()
 
@@ -28,6 +40,7 @@ export default function Itinerary({ tripId }) {
   const [newLabel, setNewLabel] = useState('')
   const [editingDayId, setEditingDayId] = useState(null)
   const [pinMenuFor, setPinMenuFor] = useState(null)
+  const [categoryPickerFor, setCategoryPickerFor] = useState(null)
 
   const mapElRef = useRef(null)
   const mapRef = useRef(null)
@@ -61,6 +74,14 @@ export default function Itinerary({ tripId }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pinMenuFor])
+  useEffect(() => {
+    if (!categoryPickerFor) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setCategoryPickerFor(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [categoryPickerFor])
 
   const dayColors = useMemo(() => autoColorMap(days), [days])
   const colorOfDay = useCallback((id) => dayColors[id] || PALETTE[0], [dayColors])
@@ -75,7 +96,7 @@ export default function Itinerary({ tripId }) {
   }, [pins])
 
   const addPin = useCallback(
-    async (dayId, name, lat, lng, note) => {
+    async (dayId, name, lat, lng, note, category) => {
       const dayPins = pinsByDay[dayId] || []
       const nextOrder = dayPins.length ? dayPins[dayPins.length - 1].sort_order + 1 : 0
       const { data: userRes } = await supabase.auth.getUser()
@@ -87,6 +108,7 @@ export default function Itinerary({ tripId }) {
         lat,
         lng,
         sort_order: nextOrder,
+        category: category || null,
         created_by: userRes?.user?.id || null
       })
       if (error) {
@@ -328,7 +350,12 @@ export default function Itinerary({ tripId }) {
   }
 
   async function duplicatePin(pin) {
-    await addPin(pin.day_id, pin.name, pin.lat, pin.lng, pin.note)
+    await addPin(pin.day_id, pin.name, pin.lat, pin.lng, pin.note, pin.category)
+  }
+
+  async function setPinCategory(pin, category) {
+    const { error } = await supabase.from('trip_pins').update({ category }).eq('id', pin.id)
+    if (error) toast(error.message, true)
   }
 
   async function movePin(pin, dir) {
@@ -463,6 +490,53 @@ export default function Itinerary({ tripId }) {
             {activeDayPins.map((p, i) => (
               <div className="pin-row" key={p.id} style={{ '--c': colorOfDay(p.day_id) }}>
                 <span className="pin-num">{i + 1}</span>
+                <span className="pin-cat-wrap">
+                  <button
+                    type="button"
+                    className={'pin-cat-btn' + (p.category ? ' is-set' : '')}
+                    title={categoryOf(p.category)?.label || T.pinCategory}
+                    aria-haspopup="true"
+                    aria-expanded={categoryPickerFor === p.id}
+                    onClick={() => setCategoryPickerFor(categoryPickerFor === p.id ? null : p.id)}
+                  >
+                    {categoryOf(p.category)?.icon || '＋'}
+                  </button>
+                  {categoryPickerFor === p.id && (
+                    <>
+                      <div className="pop-backdrop" onClick={() => setCategoryPickerFor(null)} />
+                      <div className="pin-menu pin-cat-pop" role="menu">
+                        {PIN_CATEGORIES.map((c) => (
+                          <button
+                            key={c.key}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={p.category === c.key}
+                            className={'pin-menu-item' + (p.category === c.key ? ' on' : '')}
+                            onClick={() => {
+                              setCategoryPickerFor(null)
+                              setPinCategory(p, c.key)
+                            }}
+                          >
+                            {c.icon} {c.label}
+                          </button>
+                        ))}
+                        {p.category && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="pin-menu-item"
+                            onClick={() => {
+                              setCategoryPickerFor(null)
+                              setPinCategory(p, null)
+                            }}
+                          >
+                            {T.categoryNone}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </span>
                 <button type="button" className="pin-main" onClick={() => focusPin(p)}>
                   <span className="pin-name">{p.name}</span>
                   {p.note && <span className="pin-note">{p.note}</span>}
@@ -498,6 +572,7 @@ export default function Itinerary({ tripId }) {
                           <button
                             type="button"
                             role="menuitem"
+                            className="pin-menu-item"
                             onClick={() => {
                               setPinMenuFor(null)
                               renamePin(p)
@@ -508,6 +583,7 @@ export default function Itinerary({ tripId }) {
                           <button
                             type="button"
                             role="menuitem"
+                            className="pin-menu-item"
                             onClick={() => {
                               setPinMenuFor(null)
                               duplicatePin(p)
@@ -515,10 +591,20 @@ export default function Itinerary({ tripId }) {
                           >
                             ⧉ {T.duplicatePin}
                           </button>
+                          <a
+                            role="menuitem"
+                            className="pin-menu-item"
+                            href={mapsNavUrl(p)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setPinMenuFor(null)}
+                          >
+                            🧭 {T.navigatePin}
+                          </a>
                           <button
                             type="button"
                             role="menuitem"
-                            className="danger"
+                            className="pin-menu-item danger"
                             onClick={() => {
                               setPinMenuFor(null)
                               deletePin(p)

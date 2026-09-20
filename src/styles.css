@@ -1340,7 +1340,7 @@ button.chip.friend.paid:hover {
   border-radius: var(--radius-ctl);
   box-shadow: var(--shadow);
 }
-.pin-menu button {
+.pin-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1348,16 +1348,52 @@ button.chip.friend.paid:hover {
   border: 0;
   background: transparent;
   text-align: left;
+  text-decoration: none;
   font-size: 13px;
   color: var(--ink-body);
   border-radius: var(--radius-ctl);
   white-space: nowrap;
 }
-.pin-menu button:hover {
+.pin-menu-item:hover {
   background: var(--surface-2);
 }
-.pin-menu button.danger {
+.pin-menu-item.danger {
   color: var(--danger);
+}
+.pin-menu-item.on {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.pin-cat-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.pin-cat-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--ink-faint);
+}
+.pin-cat-btn.is-set {
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.pin-cat-btn:hover {
+  border-color: var(--accent);
+}
+.pin-cat-pop {
+  left: 0;
+  right: auto;
+  min-width: 140px;
 }
 
 /* Kept as its own block at the end of the file, after the unconditional

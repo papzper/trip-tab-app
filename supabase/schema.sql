@@ -432,6 +432,10 @@ create table if not exists public.trip_pins (
 );
 alter table public.trip_pins enable row level security;
 alter table public.trip_pins replica identity full;
+alter table public.trip_pins add column if not exists category text;
+alter table public.trip_pins drop constraint if exists trip_pins_category_check;
+alter table public.trip_pins add constraint trip_pins_category_check
+  check (category is null or category in ('sight', 'stay', 'transport'));
 create index if not exists trip_pins_trip_idx on public.trip_pins(trip_id);
 create index if not exists trip_pins_day_idx  on public.trip_pins(day_id);
 
