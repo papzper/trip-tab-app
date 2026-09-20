@@ -115,7 +115,7 @@ body {
   background: var(--bg);
   color: var(--ink-body);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -177,7 +177,7 @@ a {
 }
 .brand h1 {
   font-family: var(--font-display);
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1;
 }
@@ -186,7 +186,7 @@ a {
   color: var(--ink);
 }
 .brand-lg h1 {
-  font-size: 27px;
+  font-size: 28px;
 }
 
 /* ---------- boot / env / auth ---------- */
@@ -199,7 +199,7 @@ a {
   gap: 16px;
   padding: 24px;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 15px;
 }
 .env-warning {
   max-width: 460px;
@@ -233,7 +233,7 @@ a {
 .auth-sub {
   margin: 2px 0 6px;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
 }
 .auth-form {
@@ -246,7 +246,7 @@ a {
   align-items: center;
   gap: 12px;
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: 13px;
 }
 .auth-divider::before,
 .auth-divider::after {
@@ -257,12 +257,12 @@ a {
 }
 .auth-note {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--good);
 }
 .auth-error {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--danger);
 }
 
@@ -285,7 +285,7 @@ a {
   overflow-y: auto;
 }
 .rail-label {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -316,10 +316,10 @@ a {
 }
 .trip-item .t-name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: 15px;
 }
 .trip-item .t-meta {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
 }
 .new-trip {
@@ -332,7 +332,7 @@ a {
   gap: 6px;
 }
 .rail-note {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   padding: 10px 12px;
   background: var(--surface-2);
@@ -341,7 +341,7 @@ a {
 }
 .rail-foot {
   margin-top: auto;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
   padding: 0 4px;
   display: flex;
@@ -378,7 +378,7 @@ a {
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-radius: 0;
-  padding: 9px 12px;
+  padding: 11px 14px;
   color: var(--ink);
 }
 .in::placeholder {
@@ -406,9 +406,9 @@ select.in {
   background: var(--surface);
   color: var(--ink);
   border-radius: var(--radius-pill);
-  padding: 9px 15px;
+  padding: 11px 18px;
   font-weight: 500;
-  font-size: 13px;
+  font-size: 15px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -441,7 +441,7 @@ select.in {
   border-color: transparent;
   background: transparent;
   color: var(--ink-soft);
-  padding: 7px 9px;
+  padding: 8px 11px;
 }
 .btn.ghost:hover {
   background: var(--surface-2);
@@ -449,14 +449,14 @@ select.in {
   color: var(--ink);
 }
 .btn.sm {
-  padding: 6px 10px;
-  font-size: 12px;
+  padding: 8px 13px;
+  font-size: 14px;
 }
 .btn.block {
   /* button-large-rounded: the documented exception -- a full-width CTA in a
      form context breaks the pill rule and uses the card radius instead */
   width: 100%;
-  padding: 11px 15px;
+  padding: 13px 18px;
   border-radius: var(--radius-xl);
 }
 .btn.danger:hover {
@@ -485,13 +485,13 @@ select.in {
 }
 .trip-head h2 {
   font-family: var(--font-display);
-  font-size: clamp(26px, 4.4vw, 36px);
+  font-size: clamp(28px, 4.6vw, 38px);
   font-weight: 700;
   line-height: 1.15;
 }
 .trip-head .sub {
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: 14px;
   margin-top: 5px;
 }
 .trip-head .head-actions {
@@ -504,7 +504,7 @@ section.block {
   margin-bottom: 34px;
 }
 section.block > h3 {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
   margin-bottom: 14px;
   font-family: var(--font-body);
@@ -525,7 +525,7 @@ section.block > h3 {
   padding: 20px;
 }
 .tile .k {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   letter-spacing: 0.02em;
 }
@@ -540,15 +540,15 @@ section.block > h3 {
   font-family: var(--font-display);
   font-variant-numeric: normal;
   font-weight: 700;
-  font-size: clamp(30px, 5.4vw, 40px);
+  font-size: clamp(32px, 5.6vw, 42px);
   line-height: 1.05;
   color: var(--ink);
 }
 .tile .v.mid {
-  font-size: 20px;
+  font-size: 21px;
 }
 .tile .sub {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
   margin-top: 6px;
 }
@@ -559,8 +559,11 @@ section.block > h3 {
   gap: 8px;
 }
 .bal {
+  /* minmax guarantees bal-mid a readable floor -- without it, a row with
+     several action buttons (settle/copy-link/claim) can squeeze this column
+     down to almost nothing, since a bare 1fr has no minimum of its own */
   display: grid;
-  grid-template-columns: 152px 1fr auto;
+  grid-template-columns: 168px minmax(150px, 1fr) auto;
   align-items: center;
   gap: 18px;
   background: var(--surface);
@@ -586,7 +589,7 @@ section.block > h3 {
 }
 .bal-name .tag {
   flex-basis: 100%;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--ink-faint);
 }
@@ -598,8 +601,8 @@ section.block > h3 {
   flex: none;
 }
 .dot-btn {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px var(--line-strong);
@@ -638,8 +641,8 @@ section.block > h3 {
   box-shadow: var(--shadow);
 }
 .color-pop .swatch {
-  width: 20px;
-  height: 20px;
+  width: 23px;
+  height: 23px;
   border-radius: 50%;
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px var(--line);
@@ -675,7 +678,7 @@ section.block > h3 {
   border-radius: var(--radius-pill);
 }
 .bal-nums {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
   display: flex;
   gap: 10px;
@@ -724,14 +727,14 @@ section.block > h3 {
 }
 .exp-head {
   display: grid;
-  grid-template-columns: 60px 1fr auto;
+  grid-template-columns: 68px 1fr auto;
   gap: 12px;
   align-items: baseline;
 }
 .exp-when {
   font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
 }
 .exp-desc {
@@ -740,7 +743,7 @@ section.block > h3 {
 }
 .exp-icon {
   margin-right: 8px;
-  font-size: 15px;
+  font-size: 16px;
   font-family: var(--font-emoji);
 }
 .exp-total {
@@ -751,7 +754,7 @@ section.block > h3 {
 }
 .exp-sub {
   grid-column: 2 / -1;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
   margin-top: 2px;
 }
@@ -776,15 +779,15 @@ section.block > h3 {
   background: var(--surface-2);
   color: var(--ink-soft);
   border-radius: var(--radius-pill);
-  padding: 4px 11px;
-  font-size: 12.5px;
+  padding: 6px 13px;
+  font-size: 13px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-family: var(--font-body);
 }
 .chip .num {
-  font-size: 12px;
+  font-size: 13px;
 }
 .chip .tick {
   opacity: 0;
@@ -828,13 +831,13 @@ button.chip.friend.paid:hover {
   gap: 5px;
 }
 .icon-grid button {
-  /* 36x36 square + pill radius = a circle, matching icon-button-circular */
-  width: 36px;
-  height: 36px;
+  /* square + pill radius = a circle, matching icon-button-circular */
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong);
   background: var(--surface-2);
-  font-size: 17px;
+  font-size: 19px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -862,7 +865,7 @@ button.chip.friend.paid:hover {
   padding: 24px;
   text-align: center;
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .add-card {
@@ -873,13 +876,13 @@ button.chip.friend.paid:hover {
 }
 .add-card h3 {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   margin-bottom: 16px;
   color: var(--ink);
 }
 .paid-by {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-soft);
   margin-bottom: 14px;
 }
@@ -894,7 +897,7 @@ button.chip.friend.paid:hover {
 }
 .add-grid label,
 .split-mode label.lab {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   display: block;
   margin-bottom: 5px;
@@ -903,7 +906,7 @@ button.chip.friend.paid:hover {
   margin-top: 16px;
 }
 .who .who-label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   margin-bottom: 7px;
 }
@@ -919,7 +922,7 @@ button.chip.friend.paid:hover {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   padding: 5px 12px;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   user-select: none;
   background: var(--surface);
@@ -953,7 +956,7 @@ button.chip.friend.paid:hover {
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 .split-mode input {
@@ -971,11 +974,11 @@ button.chip.friend.paid:hover {
   gap: 3px;
 }
 .custom-splits .cs span {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
 }
 .remainder {
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 10px;
   font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
@@ -1016,8 +1019,8 @@ button.chip.friend.paid:hover {
   top: 14px;
   right: 14px;
   z-index: 1;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -1025,7 +1028,7 @@ button.chip.friend.paid:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 14px;
 }
 .modal-close:hover {
   background: var(--surface-2);
@@ -1035,13 +1038,13 @@ button.chip.friend.paid:hover {
   position: fixed;
   right: clamp(16px, 4vw, 40px);
   bottom: 28px;
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   border: 0;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 26px;
+  font-size: 30px;
   line-height: 1;
   display: flex;
   align-items: center;
@@ -1069,7 +1072,7 @@ button.chip.friend.paid:hover {
   color: #ffffff;
   padding: 9px 17px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: 14px;
   box-shadow: var(--shadow);
 }
 .toast.err {
@@ -1139,7 +1142,7 @@ button.chip.friend.paid:hover {
   background: transparent;
   color: var(--ink-soft);
   font-weight: 500;
-  font-size: 13px;
+  font-size: 14px;
   padding: 8px 18px;
   border-radius: var(--radius-pill-tab);
 }
@@ -1155,7 +1158,7 @@ button.chip.friend.paid:hover {
 }
 .plan-intro {
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 16px;
 }
 .plan-setup {
@@ -1180,7 +1183,7 @@ button.chip.friend.paid:hover {
   background: var(--surface);
   border-radius: var(--radius-pill);
   padding: 6px 8px 6px 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-body);
 }
 .day-chip[aria-current='true'] {
@@ -1209,7 +1212,7 @@ button.chip.friend.paid:hover {
 }
 .day-chip-text .label {
   color: var(--ink-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 .day-edit,
 .day-del {
@@ -1272,7 +1275,7 @@ button.chip.friend.paid:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   padding: 0 4px;
 }
@@ -1285,7 +1288,7 @@ button.chip.friend.paid:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   box-shadow: var(--shadow-pill);
 }
@@ -1314,12 +1317,12 @@ button.chip.friend.paid:hover {
   background: var(--surface);
 }
 .pin-num {
-  width: 20px;
-  height: 20px;
+  width: 23px;
+  height: 23px;
   border-radius: 50%;
   background: var(--c, var(--accent));
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -1337,12 +1340,12 @@ button.chip.friend.paid:hover {
   gap: 1px;
 }
 .pin-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }
 .pin-note {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1380,7 +1383,7 @@ button.chip.friend.paid:hover {
   background: transparent;
   text-align: left;
   text-decoration: none;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-body);
   border-radius: var(--radius-ctl);
   white-space: nowrap;
@@ -1401,12 +1404,12 @@ button.chip.friend.paid:hover {
   flex: none;
 }
 .pin-cat-btn {
-  width: 22px;
-  height: 22px;
+  width: 25px;
+  height: 25px;
   border-radius: 50%;
   border: 1px dashed var(--line-strong);
   background: var(--surface-2);
-  font-size: 11px;
+  font-size: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
