@@ -169,6 +169,9 @@ export const T = {
   noPinsForDay: 'วันนี้ยังไม่มีหมุด ค้นหาหรือคลิกบนแผนที่เพื่อเพิ่ม',
   moveUp: 'ย้ายขึ้น',
   moveDown: 'ย้ายลง',
+  pinMoreOptions: 'ตัวเลือกเพิ่มเติม',
+  renamePin: 'แก้ไขชื่อ',
+  duplicatePin: 'ทำสำเนา',
   deletePin: 'ลบหมุด',
   confirmDelPin: (n) => `ลบหมุด “${n}” หรือไม่?`,
   showAllDays: 'แสดงหมุดทุกวัน',
@@ -182,5 +185,6 @@ export const T = {
   tDayUpdated: 'แก้ไขวันที่แล้ว',
   tDayDeleted: 'ลบวันแล้ว',
   tPinAdded: (n) => `ปักหมุด ${n} แล้ว`,
+  tPinRenamed: 'แก้ไขชื่อแล้ว',
   tPinDeleted: 'ลบหมุดแล้ว'
 }

@@ -27,6 +27,7 @@ export default function Itinerary({ tripId }) {
   const [newDate, setNewDate] = useState(todayISO())
   const [newLabel, setNewLabel] = useState('')
   const [editingDayId, setEditingDayId] = useState(null)
+  const [pinMenuFor, setPinMenuFor] = useState(null)
 
   const mapElRef = useRef(null)
   const mapRef = useRef(null)
@@ -52,6 +53,14 @@ export default function Itinerary({ tripId }) {
       setNewDate(todayISO())
     }
   }, [days, editingDayId])
+  useEffect(() => {
+    if (!pinMenuFor) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setPinMenuFor(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pinMenuFor])
 
   const dayColors = useMemo(() => autoColorMap(days), [days])
   const colorOfDay = useCallback((id) => dayColors[id] || PALETTE[0], [dayColors])
@@ -310,6 +319,18 @@ export default function Itinerary({ tripId }) {
     toast(T.tPinDeleted)
   }
 
+  async function renamePin(pin) {
+    const name = window.prompt(T.pinNamePrompt, pin.name)
+    if (!name || !name.trim() || name.trim() === pin.name) return
+    const { error } = await supabase.from('trip_pins').update({ name: name.trim() }).eq('id', pin.id)
+    if (error) return toast(error.message, true)
+    toast(T.tPinRenamed)
+  }
+
+  async function duplicatePin(pin) {
+    await addPin(pin.day_id, pin.name, pin.lat, pin.lng, pin.note)
+  }
+
   async function movePin(pin, dir) {
     const list = pinsByDay[pin.day_id] || []
     const idx = list.findIndex((p) => p.id === pin.id)
@@ -459,9 +480,56 @@ export default function Itinerary({ tripId }) {
                   >
                     ↓
                   </button>
-                  <button type="button" className="btn sm ghost" title={T.deletePin} onClick={() => deletePin(p)}>
-                    ✕
-                  </button>
+                  <span className="pin-menu-wrap">
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      title={T.pinMoreOptions}
+                      aria-haspopup="true"
+                      aria-expanded={pinMenuFor === p.id}
+                      onClick={() => setPinMenuFor(pinMenuFor === p.id ? null : p.id)}
+                    >
+                      ⋮
+                    </button>
+                    {pinMenuFor === p.id && (
+                      <>
+                        <div className="pop-backdrop" onClick={() => setPinMenuFor(null)} />
+                        <div className="pin-menu" role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setPinMenuFor(null)
+                              renamePin(p)
+                            }}
+                          >
+                            ✎ {T.renamePin}
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setPinMenuFor(null)
+                              duplicatePin(p)
+                            }}
+                          >
+                            ⧉ {T.duplicatePin}
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="danger"
+                            onClick={() => {
+                              setPinMenuFor(null)
+                              deletePin(p)
+                            }}
+                          >
+                            ✕ {T.deletePin}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </span>
                 </div>
               </div>
             ))}
