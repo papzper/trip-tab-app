@@ -1,91 +1,104 @@
 /* ============================================================================
-   ทริปแท็บ — warm-canvas editorial theme
-   Cream canvas + coral CTA + dark navy surfaces, after the Claude/Anthropic
-   design language. Serif display (Noto Serif Thai / Cormorant Garamond),
-   humanist sans body (Noto Sans Thai), JetBrains Mono for figures.
+   ทริปแท็บ — Uber-inspired design system
+   Black-and-white duet: ink-black is the only conversion colour, canvas is
+   white, everything else is grayscale. Pill (999px) is the one interactive
+   shape. Geometric display sans (Prompt, weight 700 -- Thai stand-in for
+   UberMove) + humanist body sans (Noto Sans Thai, Thai stand-in for
+   UberMoveText). Member/day colours and paid/error states are kept as
+   functional exceptions -- they differentiate data, not brand decoration.
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
+  --font-display: 'Prompt', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-body: 'Noto Sans Thai', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-serif: 'Noto Serif Thai', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-serif-latin: 'Cormorant Garamond', 'Noto Serif Thai', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
   --font-emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 
-  /* surfaces */
-  --bg: #faf9f5;            /* canvas */
-  --surface: #fffdf7;       /* card lifted off the canvas */
-  --surface-2: #f5f0e8;     /* soft inset / ghost hover / empty state */
-  --surface-3: #efe9de;     /* emphasis card / active row */
-  --surface-strong: #e8e0d2;
+  /* surfaces -- cards are white-on-white, defined by a hairline border only */
+  --bg: #ffffff;             /* canvas */
+  --surface: #ffffff;        /* card, same as canvas per spec */
+  --surface-2: #efefef;      /* canvas-soft: inset / ghost hover / empty state */
+  --surface-3: #e2e2e2;      /* surface-pressed: active row / pressed pill */
+  --surface-strong: #d3d3d3;
 
   /* ink */
-  --ink: #141413;
-  --ink-body: #3d3d3a;
-  --ink-soft: #6c6a64;
-  --ink-faint: #8e8b82;
+  --ink: #000000;
+  --ink-body: #000000;
+  --ink-soft: #5e5e5e;       /* colors.body -- secondary text */
+  --ink-faint: #afafaf;      /* colors.mute -- placeholder / fine print */
 
   /* lines */
-  --line: #e6dfd8;
-  --line-strong: #ddd2c2;
+  --line: #e2e2e2;
+  --line-strong: #c2c2c2;
 
-  /* brand */
-  --accent: #cc785c;
-  --accent-active: #a9583e;
+  /* brand -- the single conversion colour */
+  --accent: #000000;
+  --accent-active: #282828;  /* colors.black-elevated */
   --accent-ink: #ffffff;
-  --accent-soft: #f1e2da;
-  --accent-ring: rgba(204, 120, 92, 0.22);
+  --accent-soft: #efefef;
+  --accent-ring: rgba(0, 0, 0, 0.18);
 
-  /* semantic */
-  --good: #3f8b57;
-  --good-soft: #e4efe1;
-  --warn: #a2760f;
-  --warn-soft: #f3e8d0;
-  --danger: #c14a3f;
-  --danger-soft: #f2ded9;
+  --link: #0000ee;           /* the spec's one chromatic -- inline legal/footer links */
+
+  /* semantic -- kept minimal + muted. Uber's own marketing site has none of
+     these, but an expense-splitting app needs paid/owed/error states to stay
+     usable, so this is a deliberate, scoped exception. */
+  --good: #1a7a37;
+  --good-soft: #e5f3ea;
+  --warn: #8a6a00;
+  --warn-soft: #f6f0dc;
+  --danger: #c0392b;
+  --danger-soft: #fbe7e4;
 
   --shadow-sm: none;
-  --shadow: 0 1px 3px rgba(20, 20, 19, 0.08), 0 14px 34px -20px rgba(20, 20, 19, 0.18);
+  --shadow: 0px 4px 16px rgba(0, 0, 0, 0.16);       /* Level 2 -- card drop */
+  --shadow-pill: 0px 2px 8px rgba(0, 0, 0, 0.16);   /* Level 3 -- floating pill */
 
   --radius-ctl: 8px;
   --radius: 12px;
   --radius-xl: 16px;
   --radius-pill: 9999px;
+  --radius-pill-tab: 36px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #181715;            /* surface-dark */
-    --surface: #1f1e1b;       /* surface-dark-soft */
-    --surface-2: #211f1c;
-    --surface-3: #252320;     /* surface-dark-elevated */
-    --surface-strong: #2b2824;
+    --bg: #121212;
+    --surface: #121212;
+    --surface-2: #1e1e1e;
+    --surface-3: #2a2a2a;
+    --surface-strong: #383838;
 
-    --ink: #faf9f5;           /* on-dark */
-    --ink-body: #d9d6ce;
-    --ink-soft: #a09d96;      /* on-dark-soft */
-    --ink-faint: #837f78;
+    --ink: #ffffff;
+    --ink-body: #ffffff;
+    --ink-soft: #b0b0b0;
+    --ink-faint: #757575;
 
-    --line: #33302b;
-    --line-strong: #423d36;
+    --line: #2c2c2c;
+    --line-strong: #3d3d3d;
 
-    --accent: #d98a6f;
-    --accent-active: #c2765c;
-    --accent-ink: #1a120e;
-    --accent-soft: rgba(217, 138, 111, 0.16);
-    --accent-ring: rgba(217, 138, 111, 0.3);
+    /* the brand's single CTA colour inverts to stay the maximum-contrast
+       mark against a dark canvas -- same "one flat colour" idea as the
+       light spec, not a literal hex carried over (the source is light-only) */
+    --accent: #ffffff;
+    --accent-active: #d6d6d6;
+    --accent-ink: #000000;
+    --accent-soft: #232323;
+    --accent-ring: rgba(255, 255, 255, 0.22);
 
-    --good: #6cbd7f;
-    --good-soft: rgba(108, 189, 127, 0.16);
+    --link: #7d94ff;
+
+    --good: #3fbf6a;
+    --good-soft: rgba(63, 191, 106, 0.16);
     --warn: #d8ab4e;
     --warn-soft: rgba(216, 171, 78, 0.15);
-    --danger: #db6a5c;
-    --danger-soft: rgba(219, 106, 92, 0.16);
+    --danger: #e2685b;
+    --danger-soft: rgba(226, 104, 91, 0.16);
 
     --shadow-sm: none;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 18px 44px -22px rgba(0, 0, 0, 0.7);
+    --shadow: 0px 4px 16px rgba(0, 0, 0, 0.55);
+    --shadow-pill: 0px 2px 8px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -113,22 +126,21 @@ img {
 h1,
 h2 {
   margin: 0;
-  font-family: var(--font-serif);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-weight: 700;
   color: var(--ink);
   text-wrap: balance;
-  letter-spacing: -0.015em;
 }
 h3 {
   margin: 0;
   font-family: var(--font-body);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
 }
 .num {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
 }
 button {
   font: inherit;
@@ -140,7 +152,7 @@ select {
   color: inherit;
 }
 a {
-  color: var(--accent);
+  color: var(--link);
   text-underline-offset: 2px;
 }
 
@@ -164,10 +176,9 @@ a {
   color: var(--ink);
 }
 .brand h1 {
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 21px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 700;
   line-height: 1;
 }
 .brand .spike {
@@ -361,10 +372,12 @@ a {
 
 /* ---------- inputs / buttons ---------- */
 .in {
+  /* text-input is deliberately square (rounded: none) per spec -- the pill
+     is reserved for buttons/chips, inputs stay flat-cornered */
   width: 100%;
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-ctl);
+  border-radius: 0;
   padding: 9px 12px;
   color: var(--ink);
 }
@@ -386,10 +399,13 @@ select.in {
   padding-right: 28px;
 }
 .btn {
+  /* the pill is the brand's one interactive shape -- on a small square icon
+     button this naturally resolves to a circle, on a text button to a
+     stadium shape, matching every pill/icon-button variant in the spec */
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-pill);
   padding: 9px 15px;
   font-weight: 500;
   font-size: 13px;
@@ -437,8 +453,11 @@ select.in {
   font-size: 12px;
 }
 .btn.block {
+  /* button-large-rounded: the documented exception -- a full-width CTA in a
+     form context breaks the pill rule and uses the card radius instead */
   width: 100%;
   padding: 11px 15px;
+  border-radius: var(--radius-xl);
 }
 .btn.danger:hover {
   border-color: var(--danger);
@@ -465,10 +484,9 @@ select.in {
   min-width: 200px;
 }
 .trip-head h2 {
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: clamp(26px, 4.4vw, 36px);
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-weight: 700;
   line-height: 1.15;
 }
 .trip-head .sub {
@@ -512,18 +530,17 @@ section.block > h3 {
   letter-spacing: 0.02em;
 }
 .tile .v {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--ink);
   margin-top: 8px;
 }
 .tile .v.big {
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-variant-numeric: normal;
-  font-weight: 500;
+  font-weight: 700;
   font-size: clamp(30px, 5.4vw, 40px);
-  letter-spacing: -0.02em;
   line-height: 1.05;
   color: var(--ink);
 }
@@ -705,7 +722,8 @@ section.block > h3 {
   align-items: baseline;
 }
 .exp-when {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--ink-faint);
 }
@@ -719,9 +737,9 @@ section.block > h3 {
   font-family: var(--font-emoji);
 }
 .exp-total {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--ink);
 }
 .exp-sub {
@@ -803,11 +821,12 @@ button.chip.friend.paid:hover {
   gap: 5px;
 }
 .icon-grid button {
+  /* 36x36 square + pill radius = a circle, matching icon-button-circular */
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong);
-  background: var(--surface);
+  background: var(--surface-2);
   font-size: 17px;
   line-height: 1;
   display: inline-flex;
@@ -819,8 +838,9 @@ button.chip.friend.paid:hover {
   border-color: var(--ink-faint);
 }
 .icon-grid button[aria-pressed='true'] {
+  /* polarity flip is the brand's selection cue */
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--accent);
 }
 .icon-grid button:focus-visible {
   outline: none;
@@ -839,16 +859,15 @@ button.chip.friend.paid:hover {
 }
 
 .add-card {
-  background: var(--surface-3);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xl);
   padding: 24px;
 }
 .add-card h3 {
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 700;
   margin-bottom: 16px;
   color: var(--ink);
 }
@@ -899,9 +918,10 @@ button.chip.friend.paid:hover {
   background: var(--surface);
 }
 .who-chips label:has(input:checked) {
-  background: var(--accent-soft);
+  /* polarity flip: selected = solid black pill, unselected = outline */
+  background: var(--accent);
   border-color: var(--accent);
-  color: var(--accent-active);
+  color: var(--accent-ink);
 }
 .who-chips label.who-friend:has(input:checked) {
   background: color-mix(in srgb, var(--c) 12%, transparent);
@@ -950,7 +970,8 @@ button.chip.friend.paid:hover {
 .remainder {
   font-size: 12px;
   margin-top: 10px;
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
 }
 .remainder.ok {
   color: var(--good);
@@ -1018,7 +1039,7 @@ button.chip.friend.paid:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 20px -4px rgba(20, 20, 19, 0.4);
+  box-shadow: var(--shadow-pill);
   z-index: 40;
 }
 .fab:hover {
@@ -1037,8 +1058,8 @@ button.chip.friend.paid:hover {
   align-items: center;
 }
 .toast {
-  background: #181715;
-  color: #faf9f5;
+  background: #000000;
+  color: #ffffff;
   padding: 9px 17px;
   border-radius: var(--radius-pill);
   font-size: 13px;
@@ -1095,11 +1116,13 @@ button.chip.friend.paid:hover {
 }
 
 /* ---------- tabs ---------- */
+/* button-tab-translucent: the spec's own Ride/Drive toggle pattern --
+   deliberately tighter (36px) than the canonical 999px pill */
 .tabbar {
   display: flex;
   gap: 4px;
   background: var(--surface-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-pill-tab);
   padding: 4px;
   width: fit-content;
   margin-bottom: 24px;
@@ -1108,10 +1131,10 @@ button.chip.friend.paid:hover {
   border: 0;
   background: transparent;
   color: var(--ink-soft);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 13px;
   padding: 8px 18px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-pill-tab);
 }
 .tab[aria-selected='true'] {
   background: var(--surface);
@@ -1224,6 +1247,7 @@ button.chip.friend.paid:hover {
   background: var(--surface-2);
 }
 .map-toolbar {
+  /* button-floating: the white pill that floats over photography/maps */
   position: absolute;
   top: 10px;
   left: 10px;
@@ -1233,9 +1257,9 @@ button.chip.friend.paid:hover {
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-pill);
   padding: 6px;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-pill);
 }
 .map-toolbar .check {
   display: flex;
@@ -1252,11 +1276,11 @@ button.chip.friend.paid:hover {
   z-index: 500;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-pill);
   padding: 6px 10px;
   font-size: 12px;
   color: var(--ink-soft);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-pill);
 }
 .itin-side {
   display: flex;
