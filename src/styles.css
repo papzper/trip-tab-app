@@ -1213,7 +1213,7 @@ button.chip.friend.paid:hover {
 .itin-map-wrap {
   position: relative;
   min-width: 0;
-  height: 460px;
+  height: clamp(460px, 65vh, 760px);
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--line);
