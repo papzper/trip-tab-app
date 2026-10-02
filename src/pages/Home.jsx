@@ -19,6 +19,7 @@ export default function Home() {
   const [tripsLoaded, setTripsLoaded] = useState(false)
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [memberEmails, setMemberEmails] = useState({})
   const [newName, setNewName] = useState('')
   const [newCurrency, setNewCurrency] = useState('THB')
 
@@ -73,6 +74,26 @@ export default function Home() {
   useEffect(() => {
     loadDetail(selectedId)
   }, [selectedId, loadDetail])
+
+  // owner-only: sign-in emails of linked members, shown when linking a
+  // placeholder. If schema.sql hasn't been re-run yet the call just fails and
+  // the picker falls back to display names.
+  useEffect(() => {
+    if (!detail || detail.trip.owner_id !== user.id) {
+      setMemberEmails({})
+      return
+    }
+    let cancelled = false
+    supabase.rpc('trip_member_emails', { p_trip: detail.trip.id }).then(({ data, error }) => {
+      if (cancelled || error) return
+      const map = {}
+      ;(data || []).forEach((r) => (map[r.member_id] = r.email))
+      setMemberEmails(map)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [detail, user.id])
 
   // live updates + refresh when the tab regains focus
   useEffect(() => {
@@ -346,6 +367,7 @@ export default function Home() {
             onCopyInvite={copyInvite}
             onSetMemberColor={setMemberColor}
             onClaimMember={claimMember}
+            memberEmails={memberEmails}
           />
         )}
       </main>

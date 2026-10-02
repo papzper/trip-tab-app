@@ -755,6 +755,25 @@ section.block > h3 {
 }
 .bal-menu {
   min-width: 210px;
+  max-width: min(340px, calc(100vw - 48px));
+}
+.pin-menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.pin-menu-main {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pin-menu-sub {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 .pin-menu-label {
   padding: 6px 10px 4px;

@@ -31,7 +31,8 @@ export default function TripView({
   onBulkToggle,
   onCopyInvite,
   onSetMemberColor,
-  onClaimMember
+  onClaimMember,
+  memberEmails = {}
 }) {
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null)
@@ -390,7 +391,14 @@ export default function TripView({
                                 className="pin-menu-item"
                                 onClick={() => claimAs(m, lm)}
                               >
-                                {nameOf(lm)}
+                                {memberEmails[lm.id] ? (
+                                  <span className="pin-menu-stack">
+                                    <span className="pin-menu-main">{memberEmails[lm.id]}</span>
+                                    <span className="pin-menu-sub">{nameOf(lm)}</span>
+                                  </span>
+                                ) : (
+                                  nameOf(lm)
+                                )}
                               </button>
                             ))}
                           </div>

@@ -446,11 +446,30 @@ begin
 end;
 $$;
 
+-- owner-only: the sign-in email of each linked member, so the owner can tell
+-- which real account is which when folding a fresh joiner into a placeholder
+-- (profiles are otherwise readable only by their own account).
+create or replace function public.trip_member_emails(p_trip uuid)
+returns table (member_id uuid, email text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_trip_owner(p_trip) then
+    raise exception 'only the trip owner can see member emails';
+  end if;
+  return query
+    select m.id, pr.email
+    from public.trip_members m
+    join public.profiles pr on pr.id = m.user_id
+    where m.trip_id = p_trip;
+end;
+$$;
+
 grant execute on function public.create_trip(text, text)                              to authenticated;
 grant execute on function public.add_expense(uuid, text, integer, date, jsonb, uuid)  to authenticated;
 grant execute on function public.update_expense(uuid, text, integer, date, jsonb)     to authenticated;
 grant execute on function public.set_share_paid(uuid, boolean)                        to authenticated;
 grant execute on function public.claim_member(uuid, uuid)                             to authenticated;
+grant execute on function public.trip_member_emails(uuid)                             to authenticated;
 grant execute on function public.redeem_invite(uuid)                                  to authenticated;
 
 -- ----------------------------------------------------------------------------
