@@ -6,6 +6,13 @@ import ExpenseForm from './ExpenseForm.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 
+// avatar letter: skip Thai leading vowels (เ แ โ ใ ไ) so "เซฟ" shows ซ, not a lone เ
+function initialOf(name) {
+  const chars = Array.from((name || '?').trim())
+  const first = chars.find((ch) => !'เแโใไ'.includes(ch)) || chars[0] || '?'
+  return first.toUpperCase()
+}
+
 export default function TripView({
   trip,
   members,
@@ -32,6 +39,7 @@ export default function TripView({
   const [tab, setTab] = useState('expenses')
   const [showAddExpense, setShowAddExpense] = useState(false)
   const [claimPickerFor, setClaimPickerFor] = useState(null)
+  const [balMenuFor, setBalMenuFor] = useState(null)
   const [showAddFriend, setShowAddFriend] = useState(false)
 
   useEffect(() => {
@@ -41,6 +49,7 @@ export default function TripView({
     setShowAddExpense(false)
     setShowAddFriend(false)
     setClaimPickerFor(null)
+    setBalMenuFor(null)
   }, [trip.id])
 
   useEffect(() => {
@@ -51,6 +60,15 @@ export default function TripView({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pickerFor])
+
+  useEffect(() => {
+    if (!balMenuFor) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setBalMenuFor(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [balMenuFor])
 
   useEffect(() => {
     if (!claimPickerFor) return
@@ -242,105 +260,128 @@ export default function TripView({
             const interacts = p.totalBetween > 0
             if (!ownerView && !interacts) return null
             const pct = p.totalBetween > 0 ? Math.round((p.paidBetween / p.totalBetween) * 100) : 0
+            const state = p.net > 0 ? 'owed' : p.net < 0 ? 'owe' : interacts ? 'clear' : 'none'
+            const c = colorOf(m)
+            const avatarStyle = { background: c, color: onColor(c) }
+            const manage = ownerView && !m.is_owner
+            const canClaim = manage && !m.user_id && linkableMembers.length > 0
+            const canRemove = manage && !referenced[m.id]
+            const initial = initialOf(nameOf(m))
             return (
-              <div className="bal" key={m.id} style={{ '--c': colorOf(m) }}>
-                <div className="bal-name">
-                  {ownerView ? (
-                    <span className="color-picker">
+              <div className={'bal bal-' + state} key={m.id}>
+                <div className="bal-top">
+                  <span className="color-picker">
+                    {ownerView ? (
                       <button
                         type="button"
-                        className="dot-btn"
-                        style={{ background: colorOf(m) }}
+                        className="bal-avatar is-btn"
+                        style={avatarStyle}
                         title={T.changeColor}
                         aria-haspopup="true"
                         aria-expanded={pickerFor === m.id}
                         onClick={() => setPickerFor(pickerFor === m.id ? null : m.id)}
-                      />
-                      {pickerFor === m.id && (
+                      >
+                        {initial}
+                      </button>
+                    ) : (
+                      <span className="bal-avatar" style={avatarStyle}>
+                        {initial}
+                      </span>
+                    )}
+                    {ownerView && pickerFor === m.id && (
+                      <>
+                        <div className="pop-backdrop" onClick={() => setPickerFor(null)} />
+                        <div className="color-pop" role="menu">
+                          {PALETTE.map((pc) => (
+                            <button
+                              key={pc}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={c === pc}
+                              className={'swatch' + (c === pc ? ' on' : '')}
+                              style={{ background: pc }}
+                              onClick={() => {
+                                onSetMemberColor(m.id, pc)
+                                setPickerFor(null)
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </span>
+                  <div className="bal-who">
+                    <span className="bal-name-text">{nameOf(m)}</span>
+                    {manage && (
+                      <span className={'bal-status' + (m.user_id ? ' linked' : '')}>
+                        {m.user_id ? T.inviteLinked : T.invitePending}
+                      </span>
+                    )}
+                  </div>
+                  {manage && (
+                    <span className="bal-menu-wrap">
+                      <button
+                        type="button"
+                        className="btn ghost bal-more"
+                        title={T.balMore}
+                        aria-haspopup="true"
+                        aria-expanded={balMenuFor === m.id || claimPickerFor === m.id}
+                        onClick={() => {
+                          setClaimPickerFor(null)
+                          setBalMenuFor(balMenuFor === m.id ? null : m.id)
+                        }}
+                      >
+                        ⋮
+                      </button>
+                      {balMenuFor === m.id && (
                         <>
-                          <div className="pop-backdrop" onClick={() => setPickerFor(null)} />
-                          <div className="color-pop" role="menu">
-                            {PALETTE.map((c) => (
+                          <div className="pop-backdrop" onClick={() => setBalMenuFor(null)} />
+                          <div className="pin-menu bal-menu" role="menu">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="pin-menu-item"
+                              onClick={() => {
+                                setBalMenuFor(null)
+                                onCopyInvite(m.id)
+                              }}
+                            >
+                              🔗 {T.copyLink}
+                            </button>
+                            {canClaim && (
                               <button
-                                key={c}
                                 type="button"
-                                role="menuitemradio"
-                                aria-checked={colorOf(m) === c}
-                                className={'swatch' + (colorOf(m) === c ? ' on' : '')}
-                                style={{ background: c }}
+                                role="menuitem"
+                                className="pin-menu-item"
                                 onClick={() => {
-                                  onSetMemberColor(m.id, c)
-                                  setPickerFor(null)
+                                  setBalMenuFor(null)
+                                  setClaimPickerFor(m.id)
                                 }}
-                              />
-                            ))}
+                              >
+                                👥 {T.claimMemberBtn}
+                              </button>
+                            )}
+                            {canRemove && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="pin-menu-item danger"
+                                onClick={() => {
+                                  setBalMenuFor(null)
+                                  onRemoveMember(m.id)
+                                }}
+                              >
+                                ✕ {T.removeFriend}
+                              </button>
+                            )}
                           </div>
                         </>
                       )}
-                    </span>
-                  ) : (
-                    <span className="dot-sm" style={{ background: colorOf(m) }} />
-                  )}
-                  <span className="bal-name-text">{nameOf(m)}</span>
-                  {ownerView && !m.is_owner && (
-                    <span className="tag">{m.user_id ? T.inviteLinked : T.invitePending}</span>
-                  )}
-                </div>
-                <div className="bal-mid">
-                  <div className="bal-bar">
-                    <span style={{ width: pct + '%' }} />
-                  </div>
-                  <div className="bal-nums">
-                    {p.net > 0 ? (
-                      <span className="out">{T.nameOwesYou(nameOf(m), money(p.net, cur))}</span>
-                    ) : p.net < 0 ? (
-                      <span className="out">{T.youOweName(nameOf(m), money(-p.net, cur))}</span>
-                    ) : interacts ? (
-                      <span className="done">{T.settledUp}</span>
-                    ) : (
-                      <span>{T.noSharedItems}</span>
-                    )}
-                    {interacts && (
-                      <span>{T.backOf(money(p.paidBetween, cur), money(p.totalBetween, cur))}</span>
-                    )}
-                  </div>
-                </div>
-                <div className="bal-act">
-                  {p.unsettledIds.length > 0 && (
-                    <button
-                      className="btn sm"
-                      onClick={() => onBulkToggle(p.unsettledIds, true, T.tMarkedPaid)}
-                    >
-                      {T.settledWith(nameOf(m))}
-                    </button>
-                  )}
-                  {p.settledIds.length > 0 && (
-                    <button
-                      className="btn sm ghost"
-                      onClick={() => onBulkToggle(p.settledIds, false, T.tReset)}
-                    >
-                      {T.undo}
-                    </button>
-                  )}
-                  {ownerView && !m.is_owner && (
-                    <button className="btn sm ghost" onClick={() => onCopyInvite(m.id)}>
-                      {T.copyLink}
-                    </button>
-                  )}
-                  {ownerView && !m.is_owner && !m.user_id && linkableMembers.length > 0 && (
-                    <span className="claim-wrap">
-                      <button
-                        className="btn sm ghost"
-                        aria-haspopup="true"
-                        aria-expanded={claimPickerFor === m.id}
-                        onClick={() => setClaimPickerFor(claimPickerFor === m.id ? null : m.id)}
-                      >
-                        {T.claimMemberBtn}
-                      </button>
                       {claimPickerFor === m.id && (
                         <>
                           <div className="pop-backdrop" onClick={() => setClaimPickerFor(null)} />
-                          <div className="pin-menu claim-pop" role="menu">
+                          <div className="pin-menu bal-menu" role="menu">
+                            <div className="pin-menu-label">{T.claimMemberTitle}</div>
                             {linkableMembers.map((lm) => (
                               <button
                                 key={lm.id}
@@ -357,16 +398,54 @@ export default function TripView({
                       )}
                     </span>
                   )}
-                  {ownerView && !m.is_owner && !referenced[m.id] && (
-                    <button
-                      className="btn sm ghost"
-                      title={T.removeFriend}
-                      onClick={() => onRemoveMember(m.id)}
-                    >
-                      ✕
-                    </button>
+                </div>
+
+                <div className="bal-amount">
+                  <span className={'bal-pill ' + state}>
+                    {state === 'owed'
+                      ? T.balOwed
+                      : state === 'owe'
+                        ? T.balOwe
+                        : state === 'clear'
+                          ? '✓ ' + T.balClear
+                          : T.noSharedItems}
+                  </span>
+                  {(state === 'owed' || state === 'owe') && (
+                    <div className="bal-money">{money(Math.abs(p.net), cur)}</div>
                   )}
                 </div>
+
+                {interacts && (
+                  <div className="bal-progress">
+                    <div className="bal-bar">
+                      <span style={{ width: pct + '%' }} />
+                    </div>
+                    <div className="bal-caption">
+                      {T.balPaidProgress(money(p.paidBetween, cur), money(p.totalBetween, cur))}
+                    </div>
+                  </div>
+                )}
+
+                {(p.unsettledIds.length > 0 || p.settledIds.length > 0) && (
+                  <div className="bal-act">
+                    {p.unsettledIds.length > 0 && (
+                      <button
+                        className="btn sm bal-settle"
+                        onClick={() => onBulkToggle(p.unsettledIds, true, T.tMarkedPaid)}
+                      >
+                        ✓ {T.settledWith(nameOf(m))}
+                      </button>
+                    )}
+                    {p.settledIds.length > 0 && (
+                      <button
+                        className="btn sm ghost"
+                        onClick={() => onBulkToggle(p.settledIds, false, T.tReset)}
+                      >
+                        {T.undo}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}
