@@ -487,8 +487,8 @@ select.in {
 
 /* ---------- main ---------- */
 .main {
-  padding: 34px clamp(16px, 4vw, 48px) 84px;
-  max-width: 960px;
+  padding: 34px clamp(16px, 4vw, 64px) 96px;
+  min-width: 0;
 }
 .trip-body.is-loading {
   opacity: 0.55;
@@ -537,7 +537,7 @@ section.block > h3 {
 .tiles {
   display: grid;
   grid-template-columns: 1.5fr 1fr 1fr;
-  gap: 12px;
+  gap: 14px;
 }
 .tile {
   background: var(--surface);
@@ -576,8 +576,8 @@ section.block > h3 {
 
 .bal-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
   margin-bottom: 14px;
 }
 .bal {
@@ -811,9 +811,11 @@ section.block > h3 {
 }
 
 .exp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  /* one column on phones, more as the screen gets wider */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 12px;
+  align-items: start;
 }
 .exp {
   background: var(--surface);
@@ -1204,13 +1206,22 @@ button.chip.friend.paid:hover {
     flex: 1;
   }
   .tiles {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tiles > :first-child {
+    grid-column: 1 / -1;
   }
   .add-grid {
     grid-template-columns: 1fr;
   }
   .main {
     padding-top: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .tiles {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1366,14 +1377,14 @@ button.chip.friend.paid:hover {
 
 .itin-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 420px);
   gap: 16px;
   align-items: start;
 }
 .itin-map-wrap {
   position: relative;
   min-width: 0;
-  height: clamp(460px, 65vh, 760px);
+  height: clamp(460px, 72vh, 900px);
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1617,7 +1628,7 @@ button.chip.friend.paid:hover {
   }
   .main {
     margin-inline: auto;
-    max-width: 1080px;
+    max-width: 2000px;
     width: 100%;
   }
   .fab {
