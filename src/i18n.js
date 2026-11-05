@@ -174,6 +174,9 @@ export const T = {
   themeAuto: 'อัตโนมัติ',
 
   // tabs
+  mainMenu: 'เมนูหลัก',
+  newTripBtn: 'ทริปใหม่',
+  newTripTitle: 'สร้างทริปใหม่',
   tabExpenses: 'ค่าใช้จ่าย',
   tabPlan: 'แผนเที่ยว',
 

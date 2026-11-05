@@ -32,12 +32,13 @@ export default function TripView({
   onCopyInvite,
   onSetMemberColor,
   onClaimMember,
-  memberEmails = {}
+  memberEmails = {},
+  tab,
+  tripBar
 }) {
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null)
   const [pickerFor, setPickerFor] = useState(null)
-  const [tab, setTab] = useState('expenses')
   const [view, setView] = useState('balances')
   const [showAddExpense, setShowAddExpense] = useState(false)
   const [claimPickerFor, setClaimPickerFor] = useState(null)
@@ -47,7 +48,6 @@ export default function TripView({
   useEffect(() => {
     setEditing(null)
     setPickerFor(null)
-    setTab('expenses')
     setView('balances')
     setShowAddExpense(false)
     setShowAddFriend(false)
@@ -215,14 +215,7 @@ export default function TripView({
         )}
       </div>
 
-      <div className="tabbar" role="tablist">
-        <button role="tab" aria-selected={tab === 'expenses'} className="tab" onClick={() => setTab('expenses')}>
-          {T.tabExpenses}
-        </button>
-        <button role="tab" aria-selected={tab === 'plan'} className="tab" onClick={() => setTab('plan')}>
-          {T.tabPlan}
-        </button>
-      </div>
+      {tripBar}
 
       {tab === 'plan' && <Itinerary tripId={trip.id} />}
 

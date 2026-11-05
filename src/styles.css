@@ -167,7 +167,8 @@ a {
 @media (prefers-reduced-motion: no-preference) {
   .chip,
   .btn,
-  .trip-item,
+  .nav-item,
+  .trip-chip,
   .in,
   .icon-grid button,
   .bal-bar span {
@@ -297,41 +298,6 @@ a {
   text-transform: uppercase;
   color: var(--ink-faint);
   padding: 0 4px;
-}
-.trip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.trip-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  padding: 12px 14px;
-  border-radius: var(--radius-ctl);
-  color: var(--ink);
-}
-.trip-item:hover {
-  background: var(--surface-2);
-}
-.trip-item[aria-current='true'] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.trip-item[aria-current='true'] .t-meta {
-  color: color-mix(in srgb, var(--accent-ink) 72%, transparent);
-}
-.trip-item .t-name {
-  font-weight: 600;
-  font-size: 15px;
-}
-.trip-item .t-meta {
-  font-size: 13px;
-  color: var(--ink-faint);
 }
 .new-trip {
   display: flex;
@@ -1178,10 +1144,6 @@ button.chip.friend.paid:hover {
   color: #fff;
 }
 
-.mobile-trip {
-  display: none;
-}
-
 @media (max-width: 860px) {
   .app {
     grid-template-columns: 1fr;
@@ -1193,17 +1155,17 @@ button.chip.friend.paid:hover {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .rail .trip-list,
-  .rail-label.trips-lab {
-    display: none;
+  .rail {
+    padding: 16px clamp(16px, 4vw, 48px) 4px;
+    gap: 12px;
   }
-  .mobile-trip {
-    display: flex;
-    gap: 8px;
-    padding: 14px clamp(16px, 4vw, 48px) 0;
-  }
-  .mobile-trip select {
-    flex: 1;
+  .rail-foot {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 0;
+    padding: 0;
   }
   .tiles {
     grid-template-columns: 1fr 1fr;
@@ -1223,32 +1185,6 @@ button.chip.friend.paid:hover {
   .tiles {
     grid-template-columns: 1fr;
   }
-}
-
-/* ---------- tabs ---------- */
-/* button-tab-translucent: the spec's own Ride/Drive toggle pattern --
-   deliberately tighter (36px) than the canonical 999px pill */
-.tabbar {
-  display: flex;
-  gap: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius-tab);
-  padding: 4px;
-  width: fit-content;
-  margin-bottom: 24px;
-}
-.tab {
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  font-weight: 500;
-  font-size: 14px;
-  padding: 8px 18px;
-  border-radius: 10px;
-}
-.tab[aria-selected='true'] {
-  background: var(--primary);
-  color: var(--primary-ink);
 }
 
 /* second-level switcher inside the expenses tab: underline style so it reads
@@ -1753,5 +1689,137 @@ button.chip.friend.paid:hover {
   .add-grid2 .cell-pay { order: 3; }
   .add-actions .btn {
     flex: 1;
+  }
+}
+
+/* ---------- main menu (left rail) ---------- */
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nav .rail-label {
+  padding: 0 4px 6px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+  padding: 13px 14px;
+  border-radius: var(--radius-ctl);
+}
+.nav-item:hover {
+  background: var(--surface-2);
+}
+.nav-item[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.nav-ico {
+  font-size: 18px;
+  line-height: 1;
+  font-family: var(--font-emoji);
+}
+.nav-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* ---------- trip bar (replaces the old top tabs) ---------- */
+.tripbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.tripbar-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.trip-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 9px 16px;
+  border-radius: var(--radius-tab);
+  text-align: left;
+  max-width: 260px;
+}
+.trip-chip:hover {
+  border-color: var(--line-strong);
+}
+.trip-chip .t-name {
+  font-weight: 600;
+  font-size: 15px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trip-chip .t-meta {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.trip-chip[aria-selected='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+}
+.trip-chip[aria-selected='true'] .t-meta {
+  color: color-mix(in srgb, var(--primary-ink) 65%, transparent);
+}
+.tripbar-new {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .tripbar {
+    margin-right: calc(-1 * clamp(16px, 4vw, 64px));
+  }
+  .tripbar-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .trip-chip {
+    flex: none;
+  }
+  .tripbar-new {
+    margin-right: clamp(16px, 4vw, 64px);
+  }
+}
+
+/* kept after the base .nav rules above so it wins the cascade */
+@media (max-width: 860px) {
+  .nav {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .nav .rail-label {
+    display: none;
+  }
+  .nav-item {
+    flex: 1;
+    justify-content: center;
+    padding: 11px 10px;
+  }
+  .rail-foot .conn {
+    display: none;
   }
 }

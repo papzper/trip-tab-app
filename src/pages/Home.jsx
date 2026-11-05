@@ -6,6 +6,7 @@ import { useToast } from '../components/Toasts.jsx'
 import { T } from '../i18n'
 import TripView from '../components/TripView.jsx'
 import Spike from '../components/Spike.jsx'
+import Modal from '../components/Modal.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
@@ -23,6 +24,8 @@ export default function Home() {
   const [memberEmails, setMemberEmails] = useState({})
   const [newName, setNewName] = useState('')
   const [newCurrency, setNewCurrency] = useState('THB')
+  const [showNewTrip, setShowNewTrip] = useState(false)
+  const [tab, setTab] = useState('expenses')
 
   const requestedId = params.get('trip') || (typeof localStorage !== 'undefined' ? localStorage.getItem(SEL_KEY) : null)
 
@@ -133,6 +136,7 @@ export default function Home() {
     const { data, error } = await supabase.rpc('create_trip', { p_name: name, p_currency: newCurrency })
     if (error) return fail(error)
     setNewName('')
+    setShowNewTrip(false)
     await loadTrips()
     select(data)
     toast(T.tTripCreated)
@@ -284,6 +288,28 @@ export default function Home() {
 
   const ownerView = !!detail && detail.trip.owner_id === user.id
 
+  const tripBar = (
+    <div className="tripbar">
+      <div className="tripbar-list" role="tablist" aria-label={T.trips}>
+        {trips.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            className="trip-chip"
+            aria-selected={t.id === selectedId}
+            onClick={() => select(t.id)}
+          >
+            <span className="t-name">{t.name}</span>
+            <span className="t-meta">{(t.owner_id === user.id ? 'เจ้าของ' : 'เพื่อน') + ' · ' + t.currency}</span>
+          </button>
+        ))}
+      </div>
+      <button className="btn sm tripbar-new" onClick={() => setShowNewTrip(true)}>
+        + {T.newTripBtn}
+      </button>
+    </div>
+  )
+
   return (
     <div className="app">
       <aside className="rail">
@@ -292,48 +318,17 @@ export default function Home() {
           <h1>{T.brand}</h1>
         </div>
 
-        <div className="rail-label trips-lab">{T.trips}</div>
-        <div className="trip-list">
-          {trips.map((t) => (
-            <button
-              key={t.id}
-              className="trip-item"
-              aria-current={t.id === selectedId}
-              onClick={() => select(t.id)}
-            >
-              <span className="t-name">{t.name}</span>
-              <span className="t-meta">
-                {(t.owner_id === user.id ? 'เจ้าของ' : 'เพื่อน') + ' · ' + t.currency}
-              </span>
-            </button>
-          ))}
-          {tripsLoaded && trips.length === 0 && <div className="rail-note">{T.noTripOwner}</div>}
-        </div>
-
-        <form className="new-trip" onSubmit={createTrip}>
-          <input
-            className="in"
-            placeholder={T.newTripName}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            required
-          />
-          <div className="field-row">
-            <select
-              className="in"
-              aria-label={T.currency}
-              value={newCurrency}
-              onChange={(e) => setNewCurrency(e.target.value)}
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-            <button className="btn primary" type="submit">
-              {T.add}
-            </button>
-          </div>
-        </form>
+        <nav className="nav" aria-label={T.mainMenu}>
+          <div className="rail-label">{T.mainMenu}</div>
+          <button className="nav-item" aria-current={tab === 'expenses' ? 'page' : undefined} onClick={() => setTab('expenses')}>
+            <span className="nav-ico" aria-hidden="true">💳</span>
+            {T.tabExpenses}
+          </button>
+          <button className="nav-item" aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => setTab('plan')}>
+            <span className="nav-ico" aria-hidden="true">🗺️</span>
+            {T.tabPlan}
+          </button>
+        </nav>
 
         <div className="rail-foot">
           <ThemeToggle />
@@ -347,20 +342,11 @@ export default function Home() {
       </aside>
 
       <main className="main">
-        {trips.length > 1 && (
-          <div className="mobile-trip">
-            <select className="in" aria-label={T.selectTrip} value={selectedId || ''} onChange={(e) => select(e.target.value)}>
-              {trips.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
         {!detail && !detailLoading && (
-          <div className="empty">{tripsLoaded && trips.length === 0 ? T.noTripOwner : T.loading}</div>
+          <>
+            {tripBar}
+            <div className="empty">{tripsLoaded && trips.length === 0 ? T.noTripOwner : T.loading}</div>
+          </>
         )}
 
         {detail && (
@@ -384,9 +370,49 @@ export default function Home() {
             onSetMemberColor={setMemberColor}
             onClaimMember={claimMember}
             memberEmails={memberEmails}
+            tab={tab}
+            tripBar={tripBar}
           />
         )}
       </main>
+
+      {showNewTrip && (
+        <Modal onClose={() => setShowNewTrip(false)}>
+          <div className="add-card">
+            <h3>{T.newTripTitle}</h3>
+            <form className="new-trip" onSubmit={createTrip}>
+              <input
+                className="in"
+                placeholder={T.newTripName}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                autoFocus
+                required
+              />
+              <div className="field-row">
+                <select
+                  className="in"
+                  aria-label={T.currency}
+                  value={newCurrency}
+                  onChange={(e) => setNewCurrency(e.target.value)}
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="add-actions">
+                <button className="btn primary" type="submit">
+                  {T.add}
+                </button>
+                <button className="btn" type="button" onClick={() => setShowNewTrip(false)}>
+                  {T.cancel}
+                </button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }
