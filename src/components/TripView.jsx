@@ -38,6 +38,7 @@ export default function TripView({
   const [editing, setEditing] = useState(null)
   const [pickerFor, setPickerFor] = useState(null)
   const [tab, setTab] = useState('expenses')
+  const [view, setView] = useState('balances')
   const [showAddExpense, setShowAddExpense] = useState(false)
   const [claimPickerFor, setClaimPickerFor] = useState(null)
   const [balMenuFor, setBalMenuFor] = useState(null)
@@ -47,6 +48,7 @@ export default function TripView({
     setEditing(null)
     setPickerFor(null)
     setTab('expenses')
+    setView('balances')
     setShowAddExpense(false)
     setShowAddFriend(false)
     setClaimPickerFor(null)
@@ -249,9 +251,19 @@ export default function TripView({
         </div>
       </section>
 
+      <div className="subtabs" role="tablist">
+        <button role="tab" aria-selected={view === 'balances'} className="subtab" onClick={() => setView('balances')}>
+          {T.balancesTitle}
+        </button>
+        <button role="tab" aria-selected={view === 'items'} className="subtab" onClick={() => setView('items')}>
+          {T.itemsTitle}
+          <span className="count">{sortedExpenses.length}</span>
+        </button>
+      </div>
+
       {/* balances */}
+      {view === 'balances' && (
       <section className="block">
-        <h3>{T.balancesTitle}</h3>
         <div className="bal-list">
           {otherMembers.length === 0 && (
             <div className="empty">{ownerView ? T.noFriends : T.noBalances}</div>
@@ -465,6 +477,7 @@ export default function TripView({
           </button>
         )}
       </section>
+      )}
 
       {showAddFriend && (
         <Modal onClose={() => setShowAddFriend(false)}>
@@ -488,8 +501,8 @@ export default function TripView({
       )}
 
       {/* items */}
+      {view === 'items' && (
       <section className="block">
-        <h3>{T.itemsTitle}</h3>
         <div className="exp-list">
           {sortedExpenses.length === 0 && (
             <div className="empty">{viewerMember ? T.noItemsOwner : T.noItemsFriend}</div>
@@ -586,6 +599,7 @@ export default function TripView({
           })}
         </div>
       </section>
+      )}
 
       {viewerMember && (showAddExpense || editing) && (
         <Modal onClose={closeExpenseModal}>

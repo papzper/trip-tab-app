@@ -557,6 +557,7 @@ section.block > h3 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 12px;
+  margin-bottom: 14px;
 }
 .bal {
   /* one self-contained card per person: who -> how much, in what direction
@@ -1217,6 +1218,45 @@ button.chip.friend.paid:hover {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-sm);
+}
+
+/* second-level switcher inside the expenses tab: underline style so it reads
+   as subordinate to the pill tabs above it */
+.subtabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  padding: 10px 2px 12px;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.subtab:hover {
+  color: var(--ink);
+}
+.subtab[aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--ink);
+}
+.subtab .count {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-soft);
 }
 
 /* ---------- itinerary / plan ---------- */
