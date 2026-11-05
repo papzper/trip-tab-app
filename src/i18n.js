@@ -158,6 +158,12 @@ export const T = {
   envMissing:
     'ยังไม่ได้ตั้งค่า Supabase — คัดลอก .env.example เป็น .env.local แล้วใส่ค่า URL กับ anon key จากนั้นรัน npm run dev ใหม่',
 
+  // theme
+  themeLabel: 'ธีม',
+  themeLight: 'สว่าง',
+  themeDark: 'มืด',
+  themeAuto: 'อัตโนมัติ',
+
   // tabs
   tabExpenses: 'ค่าใช้จ่าย',
   tabPlan: 'แผนเที่ยว',

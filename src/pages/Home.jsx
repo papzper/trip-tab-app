@@ -6,6 +6,7 @@ import { useToast } from '../components/Toasts.jsx'
 import { T } from '../i18n'
 import TripView from '../components/TripView.jsx'
 import Spike from '../components/Spike.jsx'
+import ThemeToggle from '../components/ThemeToggle.jsx'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
 const SEL_KEY = 'tripTab.selected'
@@ -321,6 +322,7 @@ export default function Home() {
         </form>
 
         <div className="rail-foot">
+          <ThemeToggle />
           <span className={'conn ' + (ownerView ? 'live' : 'friend')}>
             {detail ? (ownerView ? T.connOwner : T.connFriend) : T.tagline}
           </span>
