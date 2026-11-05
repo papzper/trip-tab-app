@@ -1105,7 +1105,7 @@ button.chip.friend.paid:hover {
 .modal-panel {
   position: relative;
   width: 100%;
-  max-width: 480px;
+  max-width: 720px;
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   border-radius: var(--radius-xl);
@@ -1623,5 +1623,124 @@ button.chip.friend.paid:hover {
   .fab {
     right: 48px;
     bottom: 48px;
+  }
+}
+
+/* ---------- expense form: icon dropdown, pay method, note ---------- */
+.add-grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 16px;
+  margin-top: 16px;
+}
+.add-grid2 .who-label,
+.who label.who-label {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-bottom: 7px;
+}
+.icon-trigger {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+}
+.icon-trigger:hover {
+  border-color: var(--ink-faint);
+}
+.icon-trigger:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.icon-trigger .icon-cur {
+  font-size: 22px;
+  font-family: var(--font-emoji);
+}
+.icon-trigger .caret {
+  margin-left: auto;
+  color: var(--ink-faint);
+}
+.icon-pop {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+}
+.icon-pop button {
+  width: 100%;
+  height: 44px;
+}
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-btn);
+}
+.seg button {
+  flex: 1;
+  min-height: 38px;
+  border: 0;
+  border-radius: calc(var(--radius-btn) - 3px);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg button[aria-checked='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.note-in {
+  resize: vertical;
+  min-height: 64px;
+  font-family: inherit;
+}
+.exp-note {
+  grid-column: 2 / -1;
+  font-size: 14px;
+  color: var(--ink-soft);
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+  .modal-panel {
+    max-height: calc(100dvh - 20px);
+  }
+  .add-card {
+    padding: 20px 16px;
+  }
+  .add-card h3 {
+    padding-right: 40px;
+  }
+  .add-grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .add-grid2 .cell-icon { order: 1; }
+  .add-grid2 .icon-pop { order: 2; }
+  .add-grid2 .cell-pay { order: 3; }
+  .add-actions .btn {
+    flex: 1;
   }
 }

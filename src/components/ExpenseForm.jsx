@@ -32,6 +32,10 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
     })
     return c
   })
+  const [iconOpen, setIconOpen] = useState(false)
+  const [payMethod, setPayMethod] = useState(initial?.pay_method || 'cash')
+  const [cardName, setCardName] = useState(initial?.card_name || '')
+  const [note, setNote] = useState(initial?.note || '')
   const [error, setError] = useState('')
 
   const amountCents = toCents(amount)
@@ -90,6 +94,9 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
       amountCents,
       date: date || todayISO(),
       icon,
+      payMethod,
+      cardName: cardName.trim(),
+      note: note.trim(),
       shares: ids.map((id) => ({ member_id: id, amount_cents: map[id] }))
     })
   }
@@ -134,20 +141,83 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
             </div>
           </div>
 
-          <div className="who">
-            <div className="who-label">{T.lblIcon}</div>
-            <div className="icon-grid">
-              {ITEM_ICONS.map((emo) => (
-                <button
-                  type="button"
-                  key={emo}
-                  aria-pressed={icon === emo}
-                  onClick={() => setIcon(emo)}
-                >
-                  {emo}
-                </button>
-              ))}
+          <div className="add-grid2">
+            <div className="cell-icon">
+              <div className="who-label">{T.lblIcon}</div>
+              <button
+                type="button"
+                className="icon-trigger"
+                aria-expanded={iconOpen}
+                onClick={() => setIconOpen((o) => !o)}
+              >
+                <span className="icon-cur">{icon}</span>
+                <span>{T.changeIcon}</span>
+                <span className="caret">{iconOpen ? '▴' : '▾'}</span>
+              </button>
             </div>
+            <div className="cell-pay">
+              <div className="who-label">{T.lblPayMethod}</div>
+              <div className="seg" role="radiogroup" aria-label={T.lblPayMethod}>
+                {[
+                  ['cash', '💵 ' + T.payCash],
+                  ['card', '💳 ' + T.payCard]
+                ].map(([v, label]) => (
+                  <button
+                    type="button"
+                    key={v}
+                    role="radio"
+                    aria-checked={payMethod === v}
+                    onClick={() => setPayMethod(v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {iconOpen && (
+              <div className="icon-grid icon-pop">
+                {ITEM_ICONS.map((emo) => (
+                  <button
+                    type="button"
+                    key={emo}
+                    aria-pressed={icon === emo}
+                    onClick={() => {
+                      setIcon(emo)
+                      setIconOpen(false)
+                    }}
+                  >
+                    {emo}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {payMethod === 'card' && (
+            <div className="who">
+              <label className="who-label" htmlFor="card-name">{T.lblCardName}</label>
+              <input
+                id="card-name"
+                className="in"
+                value={cardName}
+                maxLength={60}
+                onChange={(e) => setCardName(e.target.value)}
+                placeholder={T.phCardName}
+              />
+            </div>
+          )}
+
+          <div className="who">
+            <label className="who-label" htmlFor="exp-note">{T.lblNote}</label>
+            <textarea
+              id="exp-note"
+              className="in note-in"
+              rows={2}
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={T.phNote}
+            />
           </div>
 
           <div className="who">
@@ -215,11 +285,9 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
             <button className="btn primary" type="submit">
               {editing ? T.saveChanges : T.addItemBtn}
             </button>
-            {editing && (
-              <button className="btn" type="button" onClick={onCancel}>
-                {T.cancel}
-              </button>
-            )}
+            <button className="btn" type="button" onClick={onCancel}>
+              {T.cancel}
+            </button>
           </div>
       </form>
     </div>

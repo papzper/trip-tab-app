@@ -99,6 +99,13 @@ create index if not exists expenses_trip_idx on public.expenses(trip_id);
 
 -- display-only columns (added later; safe to run on an existing database)
 alter table public.expenses     add column if not exists icon  text;
+alter table public.expenses     add column if not exists pay_method text;   -- 'cash' | 'card'
+alter table public.expenses     add column if not exists card_name  text;   -- which credit card (free text)
+alter table public.expenses     add column if not exists note       text;
+do $$ begin
+  alter table public.expenses add constraint expenses_pay_method_check
+    check (pay_method is null or pay_method in ('cash','card'));
+exception when duplicate_object then null; end $$;
 alter table public.trip_members add column if not exists color text;
 
 create table if not exists public.expense_shares (

@@ -530,7 +530,10 @@ export default function TripView({
                   <span className="exp-total">{money(e.amount_cents, cur)}</span>
                   <span className="exp-sub">
                     {payerLabel} · {otherShares.length ? T.splitWith(otherShares.length) : T.justYou}
+                    {e.pay_method === 'cash' && ' · 💵 ' + T.payCash}
+                    {e.pay_method === 'card' && ' · 💳 ' + (e.card_name || T.payCard)}
                   </span>
+                  {e.note && <span className="exp-note">{e.note}</span>}
                 </div>
                 <div className="exp-splits">
                   {shares.map((s) => {
@@ -618,6 +621,9 @@ export default function TripView({
                     amount_cents: editing.amount_cents,
                     spent_on: editing.spent_on,
                     icon: editing.icon,
+                    pay_method: editing.pay_method,
+                    card_name: editing.card_name,
+                    note: editing.note,
                     shares: (editing.shares || []).map((s) => ({
                       member_id: s.member_id,
                       amount_cents: s.amount_cents

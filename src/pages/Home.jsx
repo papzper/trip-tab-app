@@ -168,6 +168,22 @@ export default function Home() {
     toast(T.tFriendRemoved)
   }
 
+  // display-only fields kept outside the add/update RPCs. If the new columns
+  // aren't in the database yet, still save the icon and tell the user.
+  async function saveExtras(id, payload) {
+    const full = {
+      icon: payload.icon || null,
+      pay_method: payload.payMethod || null,
+      card_name: payload.payMethod === 'card' ? payload.cardName || null : null,
+      note: payload.note || null
+    }
+    const { error } = await supabase.from('expenses').update(full).eq('id', id)
+    if (error) {
+      await supabase.from('expenses').update({ icon: full.icon }).eq('id', id)
+      toast(T.warnExtraCols)
+    }
+  }
+
   async function addExpense(payload) {
     const myMemberId = detail?.members.find((m) => m.user_id === user.id)?.id || null
     const { data: newId, error } = await supabase.rpc('add_expense', {
@@ -179,9 +195,7 @@ export default function Home() {
       p_paid_by: myMemberId
     })
     if (error) return fail(error)
-    if (newId && payload.icon) {
-      await supabase.from('expenses').update({ icon: payload.icon }).eq('id', newId)
-    }
+    if (newId) await saveExtras(newId, payload)
     await loadDetail(selectedId)
     toast(T.tItemAdded)
   }
@@ -195,7 +209,7 @@ export default function Home() {
       p_shares: payload.shares
     })
     if (error) return fail(error)
-    await supabase.from('expenses').update({ icon: payload.icon || null }).eq('id', id)
+    await saveExtras(id, payload)
     await loadDetail(selectedId)
     toast(T.tItemUpdated)
   }
