@@ -194,10 +194,32 @@ drop policy if exists "expenses_insert" on public.expenses;
 drop policy if exists "expenses_update" on public.expenses;
 drop policy if exists "expenses_delete" on public.expenses;
 create policy "expenses_read"   on public.expenses for select using (public.is_trip_member(trip_id));
-create policy "expenses_insert" on public.expenses for insert with check (public.is_trip_member(trip_id));
+-- no direct INSERT policy on purpose: expenses are created through add_expense(),
+-- which checks that a member can only record an expense they paid themselves
+-- (the trip owner may record on anyone's behalf). A raw insert would let any
+-- member file an expense under someone else's name.
 create policy "expenses_update" on public.expenses for update
   using (public.can_edit_expense(id)) with check (public.can_edit_expense(id));
 create policy "expenses_delete" on public.expenses for delete using (public.can_edit_expense(id));
+
+-- Even people allowed to edit an expense can't re-home it or re-assign who paid
+-- (only the trip owner can change the payer; nobody can move it to another trip).
+create or replace function public.expenses_guard()
+returns trigger language plpgsql as $$
+begin
+  if new.trip_id is distinct from old.trip_id then
+    raise exception 'an expense cannot be moved to another trip';
+  end if;
+  if new.paid_by_member_id is distinct from old.paid_by_member_id
+     and not public.is_trip_owner(old.trip_id) then
+    raise exception 'only the trip owner can change who paid';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists expenses_guard on public.expenses;
+create trigger expenses_guard before update on public.expenses
+  for each row execute function public.expenses_guard();
 
 -- expense_shares -------------------------------------------------------
 drop policy if exists "shares_read"        on public.expense_shares;
