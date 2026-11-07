@@ -31,6 +31,7 @@ export default function TripView({
   onDeleteExpense,
   onRecordPayments,
   onDeletePayment,
+  onChangeSlip,
   getSlipUrl,
   paymentsReady = true,
   onCopyInvite,
@@ -670,6 +671,7 @@ export default function TripView({
           canDelete={canDeletePayment}
           onSubmit={onRecordPayments}
           onDelete={onDeletePayment}
+          onChangeSlip={onChangeSlip}
           getSlipUrl={getSlipUrl}
           onClose={() => setPayFor(null)}
         />

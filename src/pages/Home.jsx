@@ -240,22 +240,34 @@ export default function Home() {
     toast(T.tItemDeleted)
   }
 
+  // Upload a slip image to the private bucket; returns its path, or null (after a toast) on failure.
+  async function uploadSlip(file) {
+    const blob = await compressImage(file)
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')
+    const path = selectedId + '/' + crypto.randomUUID() + '.' + ext
+    const up = await supabase.storage
+      .from('slips')
+      .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false })
+    if (up.error) {
+      toast(T.errSlipUpload, true)
+      return null
+    }
+    return path
+  }
+  // best effort: a file nothing points at any more is deleted; if another payment of the
+  // same transfer still uses it the policy refuses and the file simply stays
+  function removeSlipFile(path) {
+    if (path) supabase.storage.from('slips').remove([path]).catch(() => {})
+  }
+
   // One transfer (optionally with a bank slip) spread over one or more shares.
   // Returns true on success so the dialog knows it can close.
   async function recordPayments({ allocations, file, note }) {
     if (!allocations.length) return false
     let slipPath = null
     if (file) {
-      const blob = await compressImage(file)
-      const ext = blob.type === 'image/jpeg' ? 'jpg' : (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')
-      slipPath = selectedId + '/' + crypto.randomUUID() + '.' + ext
-      const up = await supabase.storage
-        .from('slips')
-        .upload(slipPath, blob, { contentType: blob.type || 'image/jpeg', upsert: false })
-      if (up.error) {
-        toast(T.errSlipUpload, true)
-        return false
-      }
+      slipPath = await uploadSlip(file)
+      if (!slipPath) return false
     }
     const { error } = await supabase.rpc('record_payments', {
       p_allocations: allocations,
@@ -263,6 +275,7 @@ export default function Home() {
       p_note: note || null
     })
     if (error) {
+      removeSlipFile(slipPath)
       fail(error)
       return false
     }
@@ -271,11 +284,31 @@ export default function Home() {
     return true
   }
 
-  async function deletePayment(paymentId) {
-    const { error } = await supabase.rpc('delete_payment', { p_payment: paymentId })
+  async function deletePayment(payment) {
+    const { error } = await supabase.rpc('delete_payment', { p_payment: payment.id })
     if (error) return fail(error)
+    removeSlipFile(payment.slip_path)
     await loadDetail(selectedId)
     toast(T.tPaymentDeleted)
+  }
+
+  // add / replace the slip of a recorded payment (file) or remove it (file = null)
+  async function changePaymentSlip(payment, file) {
+    let newPath = null
+    if (file) {
+      newPath = await uploadSlip(file)
+      if (!newPath) return false
+    }
+    const { error } = await supabase.rpc('set_payment_slip', { p_payment: payment.id, p_slip_path: newPath })
+    if (error) {
+      removeSlipFile(newPath)
+      fail(error)
+      return false
+    }
+    removeSlipFile(payment.slip_path)
+    await loadDetail(selectedId)
+    toast(file ? T.tSlipChanged : T.tSlipRemoved)
+    return true
   }
 
   const getSlipUrl = useCallback(async (path) => {
@@ -401,6 +434,7 @@ export default function Home() {
             onDeleteExpense={deleteExpense}
             onRecordPayments={recordPayments}
             onDeletePayment={deletePayment}
+            onChangeSlip={changePaymentSlip}
             getSlipUrl={getSlipUrl}
             paymentsReady={!!detail.paymentsReady}
             onCopyInvite={copyInvite}

@@ -696,8 +696,56 @@ begin
 end;
 $$;
 
+-- who may change / remove a recorded payment (and its slip): the person who
+-- recorded it, the member who paid the expense (the one being paid back), or the trip owner
+create or replace function public.can_manage_payment(p_payment uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from public.share_payments p
+    join public.expense_shares s on s.id = p.share_id
+    join public.expenses e       on e.id = s.expense_id
+    left join public.trip_members pm on pm.id = e.paid_by_member_id
+    where p.id = p_payment
+      and (p.created_by = auth.uid() or pm.user_id = auth.uid() or public.is_trip_owner(e.trip_id))
+  );
+$$;
+revoke execute on function public.can_manage_payment(uuid) from public, anon;
+grant  execute on function public.can_manage_payment(uuid) to authenticated;
+
+-- replace or remove (p_slip_path = null) the slip of a payment, any time.
+-- One bank transfer can be spread over several items and then shares one slip file;
+-- the change applies to every payment of that transfer the caller is allowed to manage.
+create or replace function public.set_payment_slip(p_payment uuid, p_slip_path text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_old  text;
+  v_trip uuid;
+begin
+  select p.slip_path, e.trip_id into v_old, v_trip
+  from public.share_payments p
+  join public.expense_shares s on s.id = p.share_id
+  join public.expenses e       on e.id = s.expense_id
+  where p.id = p_payment;
+
+  if v_trip is null then raise exception 'payment not found'; end if;
+  if not public.can_manage_payment(p_payment) then
+    raise exception 'not allowed to change this slip';
+  end if;
+  if nullif(p_slip_path, '') is not null and split_part(p_slip_path, '/', 1) <> v_trip::text then
+    raise exception 'slip does not belong to this trip';
+  end if;
+
+  update public.share_payments
+  set slip_path = nullif(p_slip_path, '')
+  where id = p_payment
+     or (v_old is not null and slip_path = v_old and public.can_manage_payment(id));
+end;
+$$;
+
 grant execute on function public.record_payments(jsonb, text, text) to authenticated;
 grant execute on function public.delete_payment(uuid)               to authenticated;
+grant execute on function public.set_payment_slip(uuid, text)       to authenticated;
 
 -- bank-slip images: private bucket, first folder = trip id, trip members only.
 -- Wrapped so a storage-schema difference can never abort the rest of this script.
@@ -721,6 +769,16 @@ begin
     using (bucket_id = 'slips' and public.slip_trip_ok(name));
   create policy "slips_insert" on storage.objects for insert to authenticated
     with check (bucket_id = 'slips' and public.slip_trip_ok(name));
+
+  -- a slip file can be deleted by a trip member once no payment points at it any more
+  -- (the app first detaches it with set_payment_slip / delete_payment, then removes the file)
+  create or replace function public.slip_unreferenced(object_name text)
+  returns boolean language sql stable security definer set search_path = public as $f$
+    select not exists (select 1 from public.share_payments where slip_path = object_name);
+  $f$;
+  drop policy if exists "slips_delete" on storage.objects;
+  create policy "slips_delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'slips' and public.slip_trip_ok(name) and public.slip_unreferenced(name));
 exception when others then
   raise notice 'could not set up the slips bucket automatically (%). Create a private bucket named "slips" in Storage and add read/insert policies for authenticated users.', sqlerrm;
 end $$;

@@ -46,6 +46,7 @@ export default function PaymentModal({
   canDelete,
   onSubmit,
   onDelete,
+  onChangeSlip,
   getSlipUrl,
   onClose
 }) {
@@ -58,6 +59,9 @@ export default function PaymentModal({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileRef = useRef(null)
+  const replaceRef = useRef(null)
+  const replaceFor = useRef(null)
+  const [slipBusy, setSlipBusy] = useState(null) // payment id being changed
 
   // keep the default in step when a payment lands (remaining shrinks)
   const lastRemaining = useRef(remainingTotal)
@@ -92,6 +96,28 @@ export default function PaymentModal({
   const spansItems = allocations.length > 1
   const canAdd = allowAdd && paymentsReady && remainingTotal > 0
 
+  function pickSlipFor(p) {
+    replaceFor.current = p
+    if (replaceRef.current) {
+      replaceRef.current.value = ''
+      replaceRef.current.click()
+    }
+  }
+  async function onReplacePicked(e) {
+    const f = e.target.files?.[0]
+    const p = replaceFor.current
+    if (!f || !p) return
+    setSlipBusy(p.id)
+    await onChangeSlip(p, f)
+    setSlipBusy(null)
+  }
+  async function removeSlip(p) {
+    if (!window.confirm(T.confirmDelSlip)) return
+    setSlipBusy(p.id)
+    await onChangeSlip(p, null)
+    setSlipBusy(null)
+  }
+
   async function submit(e) {
     e.preventDefault()
     setError('')
@@ -107,6 +133,7 @@ export default function PaymentModal({
   return (
     <Modal onClose={onClose} size="sm">
       <div className="add-card pay-card">
+        <input ref={replaceRef} type="file" accept="image/*" hidden onChange={onReplacePicked} />
         <h3>{title}</h3>
         {subtitle && <div className="paid-by">{subtitle}</div>}
 
@@ -239,15 +266,30 @@ export default function PaymentModal({
                 </div>
               </div>
               {canDelete(p, p.expense) && (
-                <button
-                  type="button"
-                  className="btn sm ghost"
-                  onClick={() => {
-                    if (window.confirm(T.confirmDelPayment)) onDelete(p.id)
-                  }}
-                >
-                  {T.del}
-                </button>
+                <div className="pay-row-acts">
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    disabled={slipBusy === p.id}
+                    onClick={() => pickSlipFor(p)}
+                  >
+                    {slipBusy === p.id ? T.paySaving : p.slip_path ? T.paySlipChangeBtn : T.paySlipAddBtn}
+                  </button>
+                  {p.slip_path && (
+                    <button type="button" className="btn sm ghost" disabled={slipBusy === p.id} onClick={() => removeSlip(p)}>
+                      {T.paySlipRemoveBtn}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => {
+                      if (window.confirm(T.confirmDelPayment)) onDelete(p)
+                    }}
+                  >
+                    {T.payDeleteBtn}
+                  </button>
+                </div>
               )}
             </div>
           ))}

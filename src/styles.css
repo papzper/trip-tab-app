@@ -2036,3 +2036,19 @@ button.chip.friend:focus-visible {
     align-items: flex-start;
   }
 }
+
+.pay-row {
+  flex-wrap: wrap;
+}
+.pay-row-acts {
+  flex-basis: 100%;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-left: 64px; /* line up under the text, past the slip thumbnail */
+}
+@media (max-width: 640px) {
+  .pay-row-acts {
+    padding-left: 0;
+  }
+}
