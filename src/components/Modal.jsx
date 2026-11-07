@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { T } from '../i18n'
 
-export default function Modal({ onClose, children }) {
+export default function Modal({ onClose, size, children }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose()
@@ -16,7 +16,7 @@ export default function Modal({ onClose, children }) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className={size === 'sm' ? 'modal-panel modal-sm' : 'modal-panel'} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="modal-close" title={T.cancel} onClick={onClose}>
           ✕
         </button>

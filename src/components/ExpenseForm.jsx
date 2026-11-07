@@ -22,9 +22,8 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
     if (editing) return new Set(initialShares.map((s) => s.member_id))
     return new Set(members.map((m) => m.id))
   })
-  const [mode, setMode] = useState(() =>
-    editing && !detectEqual(initial.amount_cents, initialShares) ? 'custom' : 'equal'
-  )
+  // Per-person amounts. Anyone the user hasn't typed into ("untouched")
+  // follows the equal split of the total automatically; a typed value sticks.
   const [custom, setCustom] = useState(() => {
     const c = {}
     initialShares.forEach((s) => {
@@ -32,6 +31,11 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
     })
     return c
   })
+  const [touched, setTouched] = useState(() =>
+    editing && !detectEqual(initial.amount_cents, initialShares)
+      ? new Set(initialShares.map((s) => s.member_id))
+      : new Set()
+  )
   const [iconOpen, setIconOpen] = useState(false)
   const [payMethod, setPayMethod] = useState(initial?.pay_method || 'cash')
   const [cardName, setCardName] = useState(initial?.card_name || '')
@@ -41,11 +45,22 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
   const amountCents = toCents(amount)
   const chosen = members.filter((m) => parts.has(m.id))
 
-  const customSum = useMemo(
-    () => chosen.reduce((sum, m) => sum + toCents(custom[m.id]), 0),
-    [chosen, custom]
+  const equalMap = useMemo(
+    () => equalSplit(amountCents, chosen.map((m) => m.id)),
+    [amountCents, chosen]
   )
-  const remainder = amountCents - customSum
+  const valueOf = (id) =>
+    touched.has(id) ? custom[id] ?? '' : amountCents > 0 ? (equalMap[id] / 100).toFixed(2) : ''
+  const enteredSum = chosen.reduce((sum, m) => sum + toCents(valueOf(m.id)), 0)
+  const diff = amountCents - enteredSum
+
+  function setPersonAmount(id, value) {
+    setCustom((c) => ({ ...c, [id]: value }))
+    setTouched((cur) => new Set(cur).add(id))
+  }
+  function resplit() {
+    setTouched(new Set())
+  }
 
   function nameOf(m) {
     return m.user_id === userId ? T.you : m.display_name
@@ -73,21 +88,16 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
       setError(T.errNeedPerson)
       return
     }
-    let map
-    if (mode === 'custom') {
-      map = {}
-      let sum = 0
-      ids.forEach((id) => {
-        const c = toCents(custom[id])
-        map[id] = c
-        sum += c
-      })
-      if (sum !== amountCents) {
-        setError(T.errCustomSum)
-        return
-      }
-    } else {
-      map = equalSplit(amountCents, ids)
+    const map = {}
+    let sum = 0
+    ids.forEach((id) => {
+      const c = toCents(valueOf(id))
+      map[id] = c
+      sum += c
+    })
+    if (sum !== amountCents) {
+      setError(T.errDiff)
+      return
     }
     onSubmit({
       description: desc,
@@ -237,22 +247,15 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
             </div>
           </div>
 
-          <div className="split-mode">
-            <span className="lab">{T.splitLabel}</span>
-            <div className="opts">
-              <label>
-                <input type="radio" name="mode" checked={mode === 'equal'} onChange={() => setMode('equal')} />
-                {T.equally}
-              </label>
-              <label>
-                <input type="radio" name="mode" checked={mode === 'custom'} onChange={() => setMode('custom')} />
-                {T.customAmt}
-              </label>
-            </div>
-          </div>
-
-          {mode === 'custom' && (
-            <>
+          {chosen.length > 0 && (
+            <div className="who">
+              <div className="who-label-row">
+                <span className="who-label">{T.lblPerPerson}</span>
+                <button type="button" className="btn sm ghost" onClick={resplit}>
+                  {T.resplit}
+                </button>
+              </div>
+              <div className="pp-hint">{T.perPersonHint}</div>
               <div className="custom-splits">
                 {chosen.map((m) => (
                   <div className="cs" key={m.id}>
@@ -263,20 +266,27 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
                       step="0.01"
                       min="0"
                       inputMode="decimal"
-                      value={custom[m.id] || ''}
-                      onChange={(e) => setCustom((c) => ({ ...c, [m.id]: e.target.value }))}
+                      value={valueOf(m.id)}
+                      onChange={(e) => setPersonAmount(m.id, e.target.value)}
+                      aria-label={nameOf(m)}
                     />
                   </div>
                 ))}
               </div>
-              <div className={'remainder ' + (remainder === 0 ? 'ok' : 'off')}>
-                {remainder === 0
-                  ? T.remOk
-                  : remainder > 0
-                    ? T.remLeft(money(remainder, currency))
-                    : T.remOver(money(-remainder, currency))}
+              <div
+                className={'remainder ' + (amountCents > 0 && diff === 0 ? 'ok' : amountCents > 0 ? 'off' : 'idle')}
+                role="status"
+                aria-live="polite"
+              >
+                {amountCents <= 0
+                  ? T.diffEnterTotal
+                  : diff === 0
+                    ? T.diffOk
+                    : diff > 0
+                      ? T.diffShort(money(enteredSum, currency), money(amountCents, currency), money(diff, currency))
+                      : T.diffOver(money(enteredSum, currency), money(amountCents, currency), money(-diff, currency))}
               </div>
-            </>
+            </div>
           )}
 
           {error && <div className="remainder off">{error}</div>}

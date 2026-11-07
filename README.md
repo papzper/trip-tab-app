@@ -142,3 +142,12 @@ src/
 - **Realtime**: open tabs refresh automatically on changes (and on window focus).
 - This app stores only names and amounts you enter — no card numbers, no real
   payments. Settling up happens however you already do it (cash, PromptPay, etc.).
+
+## Partial payments & bank slips
+
+Friends can pay a share back in instalments. Each transfer is stored in `share_payments`
+(optionally with a slip image in the private `slips` Storage bucket); a share counts as
+settled once its payments cover it. Re-run `supabase/schema.sql` after pulling this change:
+it creates the table, the `record_payments` / `delete_payment` functions and the `slips`
+bucket with trip-member-only read/insert policies. Shares that were already marked paid are
+migrated to one full payment each.

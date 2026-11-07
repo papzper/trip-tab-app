@@ -324,6 +324,13 @@ begin
     values (p_expense, (r->>'member_id')::uuid, (r->>'amount_cents')::int)
     on conflict (expense_id, member_id) do update set amount_cents = excluded.amount_cents;
   end loop;
+
+  -- amounts may have changed: re-evaluate "fully paid" from the recorded payments
+  if to_regclass('public.share_payments') is not null then
+    for r in select jsonb_build_object('id', id) from public.expense_shares where expense_id = p_expense loop
+      perform public.refresh_share_paid((r->>'id')::uuid);
+    end loop;
+  end if;
 end;
 $$;
 
@@ -532,6 +539,171 @@ create policy "trip_pins_read"  on public.trip_pins for select using (public.is_
 create policy "trip_pins_write" on public.trip_pins for all
   using (public.is_trip_member(trip_id)) with check (public.is_trip_member(trip_id));
 
+-- ----------------------------------------------------------------------------
+--  share_payments  (partial / instalment payments, each optionally with a bank slip)
+--  expense_shares.paid_at stays as a derived flag: set once payments cover the share.
+-- ----------------------------------------------------------------------------
+create table if not exists public.share_payments (
+  id           uuid primary key default gen_random_uuid(),
+  share_id     uuid not null references public.expense_shares(id) on delete cascade,
+  amount_cents integer not null check (amount_cents > 0),
+  slip_path    text,                       -- object path inside the private 'slips' bucket
+  note         text,
+  paid_on      timestamptz not null default now(),
+  created_by   uuid default auth.uid() references auth.users(id) on delete set null
+);
+alter table public.share_payments enable row level security;
+create index if not exists share_payments_share_idx on public.share_payments(share_id);
+alter table public.share_payments replica identity full;
+
+create or replace function public.trip_of_share(sh uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select e.trip_id from public.expense_shares x join public.expenses e on e.id = x.expense_id where x.id = sh;
+$$;
+
+drop policy if exists "payments_read" on public.share_payments;
+create policy "payments_read" on public.share_payments for select
+  using (public.is_trip_member(public.trip_of_share(share_id)));
+-- no insert/update/delete policies on purpose: writes go through the RPCs below.
+
+-- shares that were already marked paid before this feature get one full payment
+insert into public.share_payments (share_id, amount_cents, paid_on, note, created_by)
+select s.id, s.amount_cents, s.paid_at, 'ย้ายมาจากระบบเดิม', s.marked_by
+from public.expense_shares s
+where s.paid_at is not null and s.amount_cents > 0
+  and not exists (select 1 from public.share_payments p where p.share_id = s.id);
+
+-- internal: recompute paid_at from the payments
+create or replace function public.refresh_share_paid(p_share uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_paid integer;
+begin
+  select coalesce(sum(amount_cents), 0) into v_paid from public.share_payments where share_id = p_share;
+  update public.expense_shares
+  set paid_at = case when v_paid > 0 and v_paid >= amount_cents then coalesce(paid_at, now()) else null end
+  where id = p_share;
+end;
+$$;
+revoke execute on function public.refresh_share_paid(uuid) from public, anon, authenticated;
+
+-- record one transfer, possibly spread over several shares.
+-- p_allocations = [{"share_id": "...", "amount_cents": 123}, ...]
+-- Allowed per share for: the participant, the member who paid the expense, or the trip owner.
+create or replace function public.record_payments(
+  p_allocations jsonb, p_slip_path text default null, p_note text default null
+) returns void language plpgsql security definer set search_path = public as $$
+declare
+  r jsonb;
+  v_share uuid;
+  v_amt integer;
+  v_member_user uuid;
+  v_payer_user uuid;
+  v_trip uuid;
+  v_member uuid;
+  v_payer uuid;
+  v_owed integer;
+  v_paid integer;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if jsonb_typeof(p_allocations) is distinct from 'array' or jsonb_array_length(p_allocations) = 0 then
+    raise exception 'nothing to record';
+  end if;
+
+  for r in select * from jsonb_array_elements(p_allocations) loop
+    v_share := (r->>'share_id')::uuid;
+    v_amt   := (r->>'amount_cents')::integer;
+    if v_amt is null or v_amt <= 0 then raise exception 'amount must be greater than zero'; end if;
+
+    select m.user_id, pm.user_id, e.trip_id, s.member_id, e.paid_by_member_id, s.amount_cents
+      into v_member_user, v_payer_user, v_trip, v_member, v_payer, v_owed
+    from public.expense_shares s
+    join public.trip_members m  on m.id = s.member_id
+    join public.expenses e      on e.id = s.expense_id
+    left join public.trip_members pm on pm.id = e.paid_by_member_id
+    where s.id = v_share;
+
+    if v_trip is null then raise exception 'share not found'; end if;
+    if v_member_user is distinct from auth.uid()
+       and v_payer_user is distinct from auth.uid()
+       and not public.is_trip_owner(v_trip) then
+      raise exception 'not allowed to record this payment';
+    end if;
+    if v_member = v_payer then raise exception 'the payer''s own portion is not a debt'; end if;
+    if p_slip_path is not null and split_part(p_slip_path, '/', 1) <> v_trip::text then
+      raise exception 'slip does not belong to this trip';
+    end if;
+
+    select coalesce(sum(amount_cents), 0) into v_paid from public.share_payments where share_id = v_share;
+    if v_paid + v_amt > v_owed then
+      raise exception 'payment is more than what is still owed (remaining %)', v_owed - v_paid;
+    end if;
+
+    insert into public.share_payments (share_id, amount_cents, slip_path, note)
+    values (v_share, v_amt, nullif(p_slip_path, ''), nullif(trim(coalesce(p_note, '')), ''));
+    perform public.refresh_share_paid(v_share);
+  end loop;
+end;
+$$;
+
+-- remove a recorded payment (mistake / wrong amount)
+create or replace function public.delete_payment(p_payment uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_share uuid;
+  v_creator uuid;
+  v_payer_user uuid;
+  v_trip uuid;
+begin
+  select p.share_id, p.created_by, pm.user_id, e.trip_id
+    into v_share, v_creator, v_payer_user, v_trip
+  from public.share_payments p
+  join public.expense_shares s on s.id = p.share_id
+  join public.expenses e       on e.id = s.expense_id
+  left join public.trip_members pm on pm.id = e.paid_by_member_id
+  where p.id = p_payment;
+
+  if v_share is null then raise exception 'payment not found'; end if;
+  if v_creator is distinct from auth.uid()
+     and v_payer_user is distinct from auth.uid()
+     and not public.is_trip_owner(v_trip) then
+    raise exception 'not allowed to delete this payment';
+  end if;
+
+  delete from public.share_payments where id = p_payment;
+  perform public.refresh_share_paid(v_share);
+end;
+$$;
+
+grant execute on function public.record_payments(jsonb, text, text) to authenticated;
+grant execute on function public.delete_payment(uuid)               to authenticated;
+
+-- bank-slip images: private bucket, first folder = trip id, trip members only.
+-- Wrapped so a storage-schema difference can never abort the rest of this script.
+do $$
+begin
+  insert into storage.buckets (id, name, public) values ('slips', 'slips', false)
+  on conflict (id) do nothing;
+
+  create or replace function public.slip_trip_ok(object_name text)
+  returns boolean language plpgsql stable security definer set search_path = public as $f$
+  begin
+    return public.is_trip_member(split_part(object_name, '/', 1)::uuid);
+  exception when others then
+    return false;
+  end;
+  $f$;
+
+  drop policy if exists "slips_read"   on storage.objects;
+  drop policy if exists "slips_insert" on storage.objects;
+  create policy "slips_read" on storage.objects for select to authenticated
+    using (bucket_id = 'slips' and public.slip_trip_ok(name));
+  create policy "slips_insert" on storage.objects for insert to authenticated
+    with check (bucket_id = 'slips' and public.slip_trip_ok(name));
+exception when others then
+  raise notice 'could not set up the slips bucket automatically (%). Create a private bucket named "slips" in Storage and add read/insert policies for authenticated users.', sqlerrm;
+end $$;
+
+
 -- ============================================================================
 --  realtime  (so open tabs update live)
 -- ============================================================================
@@ -541,6 +713,7 @@ begin
   begin execute 'alter publication supabase_realtime add table public.trip_members';   exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.expenses';       exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.expense_shares'; exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.share_payments'; exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.trip_days';      exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.trip_pins';      exception when duplicate_object then null; end;
 end $$;

@@ -5,6 +5,8 @@ import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
+import PaymentModal from './PaymentModal.jsx'
+import { paidOf, remainingOf, paidRatio } from '../lib/payments'
 
 // avatar letter: skip Thai leading vowels (เ แ โ ใ ไ) so "เซฟ" shows ซ, not a lone เ
 function initialOf(name) {
@@ -27,8 +29,10 @@ export default function TripView({
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
-  onToggleShare,
-  onBulkToggle,
+  onRecordPayments,
+  onDeletePayment,
+  getSlipUrl,
+  paymentsReady = true,
   onCopyInvite,
   onSetMemberColor,
   onClaimMember,
@@ -44,6 +48,7 @@ export default function TripView({
   const [claimPickerFor, setClaimPickerFor] = useState(null)
   const [balMenuFor, setBalMenuFor] = useState(null)
   const [showAddFriend, setShowAddFriend] = useState(false)
+  const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
 
   useEffect(() => {
     setEditing(null)
@@ -51,6 +56,7 @@ export default function TripView({
     setView('balances')
     setShowAddExpense(false)
     setShowAddFriend(false)
+    setPayFor(null)
     setClaimPickerFor(null)
     setBalMenuFor(null)
   }, [trip.id])
@@ -116,8 +122,8 @@ export default function TripView({
       referenced[s.member_id] = true
       if (s.member_id === viewerId) yourShareTotal += s.amount_cents
       if (s.member_id === e.paid_by_member_id) return // the payer's own portion is nobody's debt
-      if (payerIsViewer && !s.paid_at) owedToYouUnpaid += s.amount_cents
-      if (s.member_id === viewerId && !s.paid_at) youOweUnpaid += s.amount_cents
+      if (payerIsViewer) owedToYouUnpaid += remainingOf(s)
+      if (s.member_id === viewerId) youOweUnpaid += remainingOf(s)
     })
   })
   const net = owedToYouUnpaid - youOweUnpaid
@@ -128,8 +134,9 @@ export default function TripView({
     let youOwe = 0
     let paidBetween = 0
     let totalBetween = 0
-    const unsettledIds = []
-    const settledIds = []
+    const openThey = [] // they still owe the viewer (viewer paid the expense)
+    const openYou = [] // the viewer still owes them
+    const all = []
     expenses.forEach((e) => {
       const payer = e.paid_by_member_id
       ;(e.shares || []).forEach((s) => {
@@ -137,18 +144,64 @@ export default function TripView({
         const viewerFromM = payer === mId && s.member_id === viewerId
         const mFromViewer = payer === viewerId && s.member_id === mId
         if (!viewerFromM && !mFromViewer) return
+        const item = { share: s, expense: e, who: nameOf(memberById[s.member_id]) }
+        all.push(item)
         totalBetween += s.amount_cents
-        if (s.paid_at) {
-          paidBetween += s.amount_cents
-          settledIds.push(s.id)
-        } else {
-          unsettledIds.push(s.id)
-          if (mFromViewer) theyOwe += s.amount_cents
-          else youOwe += s.amount_cents
+        paidBetween += Math.min(paidOf(s), s.amount_cents)
+        const rem = remainingOf(s)
+        if (rem > 0) {
+          if (mFromViewer) {
+            theyOwe += rem
+            openThey.push(item)
+          } else {
+            youOwe += rem
+            openYou.push(item)
+          }
         }
       })
     })
-    return { theyOwe, youOwe, net: theyOwe - youOwe, paidBetween, totalBetween, unsettledIds, settledIds }
+    const oldestFirst = (a, b) =>
+      (a.expense.spent_on || '').localeCompare(b.expense.spent_on || '') ||
+      (a.expense.created_at || '').localeCompare(b.expense.created_at || '')
+    openThey.sort(oldestFirst)
+    openYou.sort(oldestFirst)
+    all.sort(oldestFirst)
+    return {
+      theyOwe,
+      youOwe,
+      net: theyOwe - youOwe,
+      paidBetween,
+      totalBetween,
+      openThey,
+      openYou,
+      all,
+      hasPayments: paidBetween > 0
+    }
+  }
+
+  // ---- payment dialog (partial transfers + slips) ----
+  const shareIndex = useMemo(() => {
+    const map = {}
+    expenses.forEach((e) =>
+      (e.shares || []).forEach((s) => {
+        map[s.id] = { share: s, expense: e, who: nameOf(memberById[s.member_id]) }
+      })
+    )
+    return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenses, memberById, userId])
+  const payTargets = payFor ? payFor.shareIds.map((id) => shareIndex[id]).filter(Boolean) : []
+
+  function openPay(items, title, subtitle, allowAdd = true) {
+    setPayFor({ shareIds: items.map((i) => i.share.id), title, subtitle, allowAdd })
+  }
+  // who may record / delete payments on a share: the participant, the payer, the owner
+  function canRecordFor(s, e) {
+    const m = memberById[s.member_id]
+    return ownerView || e.paid_by_member_id === viewerId || (m && m.user_id === userId)
+  }
+  function canDeletePayment(p, e) {
+    return ownerView || e.paid_by_member_id === viewerId || p.created_by === userId
   }
 
   const otherMembers = members.filter((m) => m.id !== viewerId)
@@ -439,22 +492,32 @@ export default function TripView({
                   </div>
                 )}
 
-                {(p.unsettledIds.length > 0 || p.settledIds.length > 0) && (
+                {(p.openThey.length > 0 || p.openYou.length > 0 || p.hasPayments) && (
                   <div className="bal-act">
-                    {p.unsettledIds.length > 0 && (
+                    {p.openThey.length > 0 && (
                       <button
                         className="btn sm bal-settle"
-                        onClick={() => onBulkToggle(p.unsettledIds, true, T.tMarkedPaid)}
+                        onClick={() =>
+                          openPay(p.openThey, T.payReceiveFrom(nameOf(m)), null)
+                        }
                       >
-                        ✓ {T.settledWith(nameOf(m))}
+                        💸 {T.payReceiveFrom(nameOf(m))}
                       </button>
                     )}
-                    {p.settledIds.length > 0 && (
+                    {p.openYou.length > 0 && (
+                      <button
+                        className="btn sm bal-settle"
+                        onClick={() => openPay(p.openYou, T.payTransferTo(nameOf(m)), null)}
+                      >
+                        💸 {T.payTransferTo(nameOf(m))}
+                      </button>
+                    )}
+                    {p.hasPayments && (
                       <button
                         className="btn sm ghost"
-                        onClick={() => onBulkToggle(p.settledIds, false, T.tReset)}
+                        onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
                       >
-                        {T.undo}
+                        {T.payHistory}
                       </button>
                     )}
                   </div>
@@ -506,9 +569,6 @@ export default function TripView({
             const payerIsViewer = e.paid_by_member_id === viewerId
             const canManage = ownerView || payerIsViewer
             const otherShares = shares.filter((s) => s.member_id !== e.paid_by_member_id)
-            const unpaidOther = otherShares.filter((s) => !s.paid_at).map((s) => s.id)
-            const paidOther = otherShares.filter((s) => s.paid_at).map((s) => s.id)
-            const allPaid = otherShares.length > 0 && unpaidOther.length === 0
             const payerLabel = payerIsViewer
               ? T.paidByYou
               : T.paidByName(payer ? payer.display_name : '?')
@@ -540,43 +600,44 @@ export default function TripView({
                         </span>
                       )
                     }
-                    const isPaid = !!s.paid_at
-                    const allowed = ownerView || (m && m.user_id === userId) || payerIsViewer
+                    const paid = paidOf(s)
+                    const isPaid = s.amount_cents > 0 && paid >= s.amount_cents
+                    const isPartial = !isPaid && paid > 0
+                    const allowed = canRecordFor(s, e)
                     const c = colorOf(m)
-                    const style = { '--c': c, '--ct': onColor(c) }
-                    const cls = 'chip friend' + (isPaid ? ' paid' : '')
-                    if (!allowed) {
-                      return (
-                        <span className={cls} key={s.id} style={style} title={T.chipLockedTitle}>
-                          {label} <span className="num">{amt}</span> <span className="tick">✓</span>
-                        </span>
-                      )
-                    }
+                    const style = { '--c': c, '--ct': onColor(c), '--pct': Math.round(paidRatio(s) * 100) + '%' }
+                    const cls = 'chip friend' + (isPaid ? ' paid' : isPartial ? ' partial' : '')
+                    const title = isPartial
+                      ? T.chipPaidSoFar(money(paid, cur), amt)
+                      : allowed
+                        ? isPaid
+                          ? T.chipViewTitle
+                          : T.chipOpenTitle
+                        : T.chipViewTitle
                     return (
                       <button
                         className={cls}
                         key={s.id}
                         style={style}
-                        title={isPaid ? T.chipPaidTitle : T.chipUnpaidTitle}
-                        onClick={() => onToggleShare(s.id, !isPaid)}
+                        title={title}
+                        onClick={() =>
+                          openPay(
+                            [{ share: s }],
+                            T.payItemTitle(e.description),
+                            label + ' · ' + amt,
+                            allowed
+                          )
+                        }
                       >
-                        {label} <span className="num">{amt}</span> <span className="tick">✓</span>
+                        {label} <span className="num">{amt}</span>
+                        {isPartial && <span className="chip-part">{money(paid, cur)}</span>}
+                        <span className="tick">✓</span>
                       </button>
                     )
                   })}
                 </div>
                 {canManage && (
                   <div className="exp-tools">
-                    {otherShares.length > 0 && (
-                      <button
-                        className="btn sm ghost"
-                        onClick={() =>
-                          allPaid ? onBulkToggle(paidOther, false) : onBulkToggle(unpaidOther, true)
-                        }
-                      >
-                        {allPaid ? T.markAllUnpaid : T.markAllPaid}
-                      </button>
-                    )}
                     <button className="btn sm ghost" onClick={() => setEditing(e)}>
                       {T.edit}
                     </button>
@@ -595,6 +656,23 @@ export default function TripView({
           })}
         </div>
       </section>
+      )}
+
+      {payFor && payTargets.length > 0 && (
+        <PaymentModal
+          key={payFor.shareIds.join(',')}
+          title={payFor.title}
+          subtitle={payFor.subtitle}
+          targets={payTargets}
+          allowAdd={payFor.allowAdd && payTargets.some((t) => canRecordFor(t.share, t.expense))}
+          currency={cur}
+          paymentsReady={paymentsReady}
+          canDelete={canDeletePayment}
+          onSubmit={onRecordPayments}
+          onDelete={onDeletePayment}
+          getSlipUrl={getSlipUrl}
+          onClose={() => setPayFor(null)}
+        />
       )}
 
       {viewerMember && (showAddExpense || editing) && (

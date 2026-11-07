@@ -7,6 +7,7 @@ import { T } from '../i18n'
 import TripView from '../components/TripView.jsx'
 import Spike from '../components/Spike.jsx'
 import Modal from '../components/Modal.jsx'
+import { compressImage } from '../lib/payments'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
@@ -54,15 +55,17 @@ export default function Home() {
       return
     }
     setDetailLoading(true)
-    const [tripRes, membersRes, expensesRes] = await Promise.all([
+    const expenseQuery = (cols) =>
+      supabase.from('expenses').select(cols).eq('trip_id', id).order('spent_on', { ascending: true })
+    const [tripRes, membersRes, withPayments] = await Promise.all([
       supabase.from('trips').select('*').eq('id', id).maybeSingle(),
       supabase.from('trip_members').select('*').eq('trip_id', id).order('created_at', { ascending: true }),
-      supabase
-        .from('expenses')
-        .select('*, shares:expense_shares(*)')
-        .eq('trip_id', id)
-        .order('spent_on', { ascending: true })
+      expenseQuery('*, shares:expense_shares(*, payments:share_payments(*))')
     ])
+    // schema.sql not re-run yet -> no share_payments table: fall back to the old shape
+    let expensesRes = withPayments
+    const paymentsReady = !withPayments.error
+    if (!paymentsReady) expensesRes = await expenseQuery('*, shares:expense_shares(*)')
     setDetailLoading(false)
     if (tripRes.error || !tripRes.data) {
       setDetail(null)
@@ -71,7 +74,8 @@ export default function Home() {
     setDetail({
       trip: tripRes.data,
       members: membersRes.data || [],
-      expenses: expensesRes.data || []
+      expenses: expensesRes.data || [],
+      paymentsReady
     })
   }, [])
 
@@ -100,26 +104,31 @@ export default function Home() {
   }, [detail, user.id])
 
   // live updates + refresh when the tab regains focus
+  const paymentsReady = !!detail?.paymentsReady
   useEffect(() => {
     if (!selectedId) return
     const refresh = () => {
       loadDetail(selectedId)
       loadTrips()
     }
-    const channel = supabase
+    let channel = supabase
       .channel('trip-' + selectedId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: 'trip_id=eq.' + selectedId }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members', filter: 'trip_id=eq.' + selectedId }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expense_shares' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: 'id=eq.' + selectedId }, refresh)
-      .subscribe()
+    // only listen once the table exists, so a missing table can't break the channel
+    if (paymentsReady) {
+      channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'share_payments' }, refresh)
+    }
+    channel.subscribe()
     const onFocus = () => refresh()
     window.addEventListener('focus', onFocus)
     return () => {
       supabase.removeChannel(channel)
       window.removeEventListener('focus', onFocus)
     }
-  }, [selectedId, loadDetail, loadTrips])
+  }, [selectedId, paymentsReady, loadDetail, loadTrips])
 
   function select(id) {
     setParams(id ? { trip: id } : {}, { replace: true })
@@ -231,22 +240,48 @@ export default function Home() {
     toast(T.tItemDeleted)
   }
 
-  async function toggleShare(shareId, paid) {
-    const { error } = await supabase.rpc('set_share_paid', { p_share_id: shareId, p_paid: paid })
-    if (error) return fail(error)
+  // One transfer (optionally with a bank slip) spread over one or more shares.
+  // Returns true on success so the dialog knows it can close.
+  async function recordPayments({ allocations, file, note }) {
+    if (!allocations.length) return false
+    let slipPath = null
+    if (file) {
+      const blob = await compressImage(file)
+      const ext = blob.type === 'image/jpeg' ? 'jpg' : (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')
+      slipPath = selectedId + '/' + crypto.randomUUID() + '.' + ext
+      const up = await supabase.storage
+        .from('slips')
+        .upload(slipPath, blob, { contentType: blob.type || 'image/jpeg', upsert: false })
+      if (up.error) {
+        toast(T.errSlipUpload, true)
+        return false
+      }
+    }
+    const { error } = await supabase.rpc('record_payments', {
+      p_allocations: allocations,
+      p_slip_path: slipPath,
+      p_note: note || null
+    })
+    if (error) {
+      fail(error)
+      return false
+    }
     await loadDetail(selectedId)
+    toast(T.tPaymentSaved)
+    return true
   }
 
-  async function bulkToggle(shareIds, paid, message) {
-    if (!shareIds.length) return
-    const results = await Promise.all(
-      shareIds.map((id) => supabase.rpc('set_share_paid', { p_share_id: id, p_paid: paid }))
-    )
-    const firstError = results.find((r) => r.error)
-    if (firstError) return fail(firstError.error)
+  async function deletePayment(paymentId) {
+    const { error } = await supabase.rpc('delete_payment', { p_payment: paymentId })
+    if (error) return fail(error)
     await loadDetail(selectedId)
-    if (message) toast(message)
+    toast(T.tPaymentDeleted)
   }
+
+  const getSlipUrl = useCallback(async (path) => {
+    const { data, error } = await supabase.storage.from('slips').createSignedUrl(path, 3600)
+    return error ? null : data.signedUrl
+  }, [])
 
   // memberId omitted -> a trip-wide link: anyone who opens it joins as a
   // brand-new member under their own name (redeem_invite already supports
@@ -364,8 +399,10 @@ export default function Home() {
             onAddExpense={addExpense}
             onUpdateExpense={updateExpense}
             onDeleteExpense={deleteExpense}
-            onToggleShare={toggleShare}
-            onBulkToggle={bulkToggle}
+            onRecordPayments={recordPayments}
+            onDeletePayment={deletePayment}
+            getSlipUrl={getSlipUrl}
+            paymentsReady={!!detail.paymentsReady}
             onCopyInvite={copyInvite}
             onSetMemberColor={setMemberColor}
             onClaimMember={claimMember}
