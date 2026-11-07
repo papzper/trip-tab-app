@@ -10,7 +10,7 @@ function detectEqual(amountCents, shares) {
   return shares.every((s) => s.amount_cents === base || s.amount_cents === base + 1)
 }
 
-export default function ExpenseForm({ members, userId, currency, colorOf, payerName, initial, onSubmit, onCancel }) {
+export default function ExpenseForm({ members, userId, currency, colorOf, payerName, canPickPayer, initial, onSubmit, onCancel }) {
   const editing = !!initial
   const initialShares = initial?.shares || []
 
@@ -36,6 +36,9 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
       ? new Set(initialShares.map((s) => s.member_id))
       : new Set()
   )
+  // the trip owner may record an expense on behalf of whoever actually paid
+  const viewerMemberId = members.find((m) => m.user_id === userId)?.id || ''
+  const [payerId, setPayerId] = useState(viewerMemberId)
   const [iconOpen, setIconOpen] = useState(false)
   const [payMethod, setPayMethod] = useState(initial?.pay_method || 'cash')
   const [cardName, setCardName] = useState(initial?.card_name || '')
@@ -104,6 +107,7 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
       amountCents,
       date: date || todayISO(),
       icon,
+      paidBy: canPickPayer && !editing ? payerId : null,
       payMethod,
       cardName: cardName.trim(),
       note: note.trim(),
@@ -115,10 +119,26 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
     <div className="add-card">
       <h3>{editing ? T.editItemTitle : T.addItemTitle}</h3>
       <form onSubmit={submit}>
-          {payerName && (
-            <div className="paid-by">
-              {T.lblPaidBy}: <strong>{payerName}</strong>
+          {canPickPayer && !editing ? (
+            <div className="who payer-pick">
+              <label className="who-label" htmlFor="exp-payer">
+                {T.lblPaidBy}
+              </label>
+              <select id="exp-payer" className="in" value={payerId} onChange={(e) => setPayerId(e.target.value)}>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {nameOf(m)}
+                  </option>
+                ))}
+              </select>
+              {payerId !== viewerMemberId && <div className="pp-hint">{T.payerOnBehalf}</div>}
             </div>
+          ) : (
+            payerName && (
+              <div className="paid-by">
+                {T.lblPaidBy}: <strong>{payerName}</strong>
+              </div>
+            )
           )}
           <div className="add-grid">
             <div>

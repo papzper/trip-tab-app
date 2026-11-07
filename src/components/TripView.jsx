@@ -684,6 +684,7 @@ export default function TripView({
             currency={cur}
             colorOf={colorOf}
             payerName={editing ? nameOf(editingPayer) : T.you}
+            canPickPayer={ownerView}
             initial={
               editing
                 ? {

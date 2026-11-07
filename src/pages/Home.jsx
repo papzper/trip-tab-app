@@ -205,7 +205,7 @@ export default function Home() {
       p_amount: payload.amountCents,
       p_spent_on: payload.date,
       p_shares: payload.shares,
-      p_paid_by: myMemberId
+      p_paid_by: payload.paidBy || myMemberId
     })
     if (error) return fail(error)
     if (newId) await saveExtras(newId, payload)

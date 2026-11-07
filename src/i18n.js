@@ -158,6 +158,7 @@ export const T = {
   addItemTitle: 'เพิ่มค่าใช้จ่าย',
   editItemTitle: 'แก้ไขรายการ',
   lblPaidBy: 'จ่ายโดย',
+  payerOnBehalf: 'คุณกำลังลงรายการแทนคนนี้ — ยอดที่เพื่อนต้องโอนจะไปที่คนนี้ ไม่ใช่คุณ',
   lblWhat: 'รายการอะไร',
   lblAmount: 'จำนวนเงินรวม',
   lblDate: 'วันที่',
