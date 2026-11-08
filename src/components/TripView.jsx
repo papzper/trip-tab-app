@@ -561,34 +561,14 @@ export default function TripView({
                   )
                 })()}
 
-                {(p.openThey.length > 0 || p.openYou.length > 0 || p.hasPayments) && (
+                {p.hasPayments && (
                   <div className="bal-act">
-                    {p.openThey.length > 0 && (
-                      <button
-                        className="btn sm bal-settle"
-                        onClick={() =>
-                          openPay(p.openThey, T.payReceiveFrom(nameOf(m)), null)
-                        }
-                      >
-                        💸 {T.payReceiveFrom(nameOf(m))}
-                      </button>
-                    )}
-                    {p.openYou.length > 0 && (
-                      <button
-                        className="btn sm bal-settle"
-                        onClick={() => openPay(p.openYou, T.payTransferTo(nameOf(m)), null)}
-                      >
-                        💸 {T.payTransferTo(nameOf(m))}
-                      </button>
-                    )}
-                    {p.hasPayments && (
-                      <button
-                        className="btn sm ghost"
-                        onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
-                      >
-                        {T.payHistory}
-                      </button>
-                    )}
+                    <button
+                      className="btn sm ghost"
+                      onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
+                    >
+                      {T.payHistory}
+                    </button>
                   </div>
                 )}
               </div>
