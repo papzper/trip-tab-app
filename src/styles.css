@@ -2052,3 +2052,157 @@ button.chip.friend:focus-visible {
     padding-left: 0;
   }
 }
+
+/* ---------- balance card: per-item breakdown ---------- */
+.bal-items {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.bal-items > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+.bal-items > summary::-webkit-details-marker {
+  display: none;
+}
+.bal-items > summary::after {
+  content: '▾';
+  margin-left: auto;
+  color: var(--ink-faint);
+}
+.bal-items:not([open]) > summary::after {
+  content: '▸';
+}
+.bal-item-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+.bal-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 2px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.bal-item:first-child {
+  border-top: 0;
+}
+.bal-item input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+.bal-item.is-paid {
+  cursor: default;
+  opacity: 0.62;
+}
+.bal-item-main,
+.bal-item-amt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bal-item-amt {
+  align-items: flex-end;
+  text-align: right;
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.bal-item-title {
+  font-size: 15px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bal-item-ico {
+  margin-right: 6px;
+  font-family: var(--font-emoji);
+}
+.bal-item-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+.bal-item-done {
+  font-size: 13px;
+  color: var(--good);
+}
+.bal-selall {
+  margin-top: 8px;
+}
+.bal-selbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-ctl);
+}
+.bal-selbar-txt {
+  flex: 1 1 100%;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bal-selbar .bal-settle {
+  flex: 1;
+}
+
+/* ---------- payment dialog: which items a transfer will clear ---------- */
+.pay-preview {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  overflow: hidden;
+}
+.pay-prev-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+.pay-prev-row:first-child {
+  border-top: 0;
+}
+.pay-prev-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pay-prev-state {
+  font-size: 12px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.pay-prev-row.full .pay-prev-state {
+  color: var(--good);
+  font-weight: 600;
+}
+.pay-prev-row.part .pay-prev-state {
+  color: var(--warn);
+  font-weight: 600;
+}
+.pay-prev-row.none {
+  opacity: 0.6;
+}
+.pay-prev-amt {
+  font-size: 13px;
+  color: var(--ink-soft);
+}

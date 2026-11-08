@@ -179,6 +179,34 @@ export default function PaymentModal({
               </div>
             </div>
 
+            {open.length > 1 && amountCents > 0 && amountCents <= remainingTotal && (
+              <div className="who">
+                <div className="who-label">{T.payPreviewTitle}</div>
+                <div className="pay-preview">
+                  {open.map((t) => {
+                    const take = allocations.find((a) => a.share_id === t.share.id)?.amount_cents || 0
+                    const rem = remainingOf(t.share)
+                    const state = take >= rem ? 'full' : take > 0 ? 'part' : 'none'
+                    return (
+                      <div className={'pay-prev-row ' + state} key={t.share.id}>
+                        <span className="pay-prev-name">
+                          {t.expense?.icon || ''} {t.expense?.description || ''}
+                        </span>
+                        <span className="pay-prev-state">
+                          {state === 'full'
+                            ? T.payPreviewFull
+                            : state === 'part'
+                              ? T.payPreviewPart(money(take, currency))
+                              : T.payPreviewNone}
+                        </span>
+                        <span className="num pay-prev-amt">{money(rem, currency)}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="who">
               <div className="who-label">{T.paySlipLbl}</div>
               {!noSlip && (
