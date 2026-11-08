@@ -545,6 +545,8 @@ section.block > h3 {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 14px;
   margin-bottom: 14px;
+  /* each card keeps its own height: expanding one must not stretch its neighbours */
+  align-items: start;
 }
 .bal {
   /* one self-contained card per person: who -> how much, in what direction
