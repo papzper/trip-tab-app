@@ -2058,6 +2058,14 @@ button.chip.friend:focus-visible {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+.bal-items-open {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.bal-items-open.all-paid {
+  color: var(--good);
+}
 .bal-items > summary {
   cursor: pointer;
   font-size: 13px;
@@ -2074,7 +2082,6 @@ button.chip.friend:focus-visible {
 }
 .bal-items > summary::after {
   content: '▾';
-  margin-left: auto;
   color: var(--ink-faint);
 }
 .bal-items:not([open]) > summary::after {
@@ -2088,23 +2095,56 @@ button.chip.friend:focus-visible {
 .bal-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
-  padding: 9px 2px;
+  width: 100%;
+  padding: 10px 4px;
+  border: 0;
   border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
   cursor: pointer;
 }
 .bal-item:first-child {
   border-top: 0;
 }
-.bal-item input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--primary);
+.bal-item:hover {
+  background: var(--surface-2);
 }
-.bal-item.is-paid {
-  cursor: default;
+.bal-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.bal-item.is-paid .bal-item-main,
+.bal-item.is-paid .bal-item-amt .bal-item-sub {
   opacity: 0.62;
+}
+/* tick circle: empty = unpaid, half = partly paid, ticked = fully paid.
+   It is not a checkbox on purpose -- it only fills in once a payment has been
+   confirmed in the dialog that opens when the row is pressed. */
+.bal-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
+}
+.bal-check.part {
+  border-color: var(--good);
+  background: linear-gradient(to top, var(--good) 50%, transparent 50%);
+}
+.bal-check.full {
+  border-color: var(--good);
+  background: var(--good);
 }
 .bal-item-main,
 .bal-item-amt {
@@ -2139,28 +2179,6 @@ button.chip.friend:focus-visible {
   font-size: 13px;
   color: var(--good);
 }
-.bal-selall {
-  margin-top: 8px;
-}
-.bal-selbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  background: var(--surface-2);
-  border-radius: var(--radius-ctl);
-}
-.bal-selbar-txt {
-  flex: 1 1 100%;
-  font-size: 14px;
-  font-weight: 600;
-}
-.bal-selbar .bal-settle {
-  flex: 1;
-}
-
 /* ---------- payment dialog: which items a transfer will clear ---------- */
 .pay-preview {
   display: flex;

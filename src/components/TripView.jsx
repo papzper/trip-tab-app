@@ -49,7 +49,6 @@ export default function TripView({
   const [claimPickerFor, setClaimPickerFor] = useState(null)
   const [balMenuFor, setBalMenuFor] = useState(null)
   const [showAddFriend, setShowAddFriend] = useState(false)
-  const [sel, setSel] = useState({}) // member id -> share ids ticked in that person's breakdown
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
 
   useEffect(() => {
@@ -59,7 +58,6 @@ export default function TripView({
     setShowAddExpense(false)
     setShowAddFriend(false)
     setPayFor(null)
-    setSel({})
     setClaimPickerFor(null)
     setBalMenuFor(null)
   }, [trip.id])
@@ -194,20 +192,6 @@ export default function TripView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expenses, memberById, userId])
   const payTargets = payFor ? payFor.shareIds.map((id) => shareIndex[id]).filter(Boolean) : []
-
-  // breakdown selection: only open items, and only one direction at a time
-  function toggleSel(memberId, shareId) {
-    setSel((cur) => {
-      const list = cur[memberId] || []
-      return {
-        ...cur,
-        [memberId]: list.includes(shareId) ? list.filter((x) => x !== shareId) : [...list, shareId]
-      }
-    })
-  }
-  function setSelAll(memberId, ids) {
-    setSel((cur) => ({ ...cur, [memberId]: ids }))
-  }
 
   function openPay(items, title, subtitle, allowAdd = true) {
     setPayFor({ shareIds: items.map((i) => i.share.id), title, subtitle, allowAdd })
@@ -510,35 +494,40 @@ export default function TripView({
                 )}
 
                 {p.all.length > 0 && (() => {
-                  const dirOf = (e) => (e.paid_by_member_id === viewerId ? 'they' : 'you')
-                  const openById = {}
-                  p.openThey.forEach((i) => (openById[i.share.id] = 'they'))
-                  p.openYou.forEach((i) => (openById[i.share.id] = 'you'))
-                  const ticked = (sel[m.id] || []).filter((id) => openById[id])
-                  const selDir = ticked.length ? openById[ticked[0]] : null
-                  const selItems = p.all.filter((i) => ticked.includes(i.share.id))
-                  const selSum = selItems.reduce((sum, i) => sum + remainingOf(i.share), 0)
                   const bothSides = p.openThey.length > 0 && p.openYou.length > 0
                   const openCount = p.openThey.length + p.openYou.length
-                  const payTitle = selDir === 'they' ? T.payReceiveFrom(nameOf(m)) : T.payTransferTo(nameOf(m))
                   return (
-                    <details className="bal-items" open>
-                      <summary>{T.balItemsTitle(p.all.length)}</summary>
+                    <details className="bal-items">
+                      <summary>
+                        <span>{T.balItemsTitle(p.all.length)}</span>
+                        <span className={'bal-items-open' + (openCount === 0 ? ' all-paid' : '')}>
+                          {openCount === 0 ? T.balItemsAllPaid : T.balItemsOpen(openCount)}
+                        </span>
+                      </summary>
                       <div className="bal-item-list">
                         {p.all.map(({ share: s, expense: e }) => {
                           const rem = remainingOf(s)
                           const paid = paidOf(s)
                           const done = rem === 0
-                          const dir = dirOf(e)
-                          const blocked = done || (selDir && selDir !== dir)
+                          const dir = e.paid_by_member_id === viewerId ? 'they' : 'you'
                           return (
-                            <label className={'bal-item' + (done ? ' is-paid' : '')} key={s.id}>
-                              <input
-                                type="checkbox"
-                                disabled={blocked}
-                                checked={ticked.includes(s.id)}
-                                onChange={() => toggleSel(m.id, s.id)}
-                              />
+                            <button
+                              type="button"
+                              className={'bal-item' + (done ? ' is-paid' : '')}
+                              key={s.id}
+                              title={done ? T.chipViewTitle : T.chipOpenTitle}
+                              onClick={() =>
+                                openPay(
+                                  [{ share: s }],
+                                  T.payItemTitle(e.description),
+                                  nameOf(m) + ' · ' + money(s.amount_cents, cur),
+                                  true
+                                )
+                              }
+                            >
+                              <span className={'bal-check' + (done ? ' full' : paid > 0 ? ' part' : '')} aria-hidden="true">
+                                {done ? '✓' : ''}
+                              </span>
                               <span className="bal-item-main">
                                 <span className="bal-item-title">
                                   <span className="bal-item-ico">{e.icon || DEFAULT_ICON}</span>
@@ -559,41 +548,15 @@ export default function TripView({
                                   <>
                                     <span className="num">{money(rem, cur)}</span>
                                     {paid > 0 && (
-                                      <span className="bal-item-sub">
-                                        {T.balItemLeft(money(rem, cur), money(s.amount_cents, cur))}
-                                      </span>
+                                      <span className="bal-item-sub">{T.balItemLeft(money(rem, cur), money(s.amount_cents, cur))}</span>
                                     )}
                                   </>
                                 )}
                               </span>
-                            </label>
+                            </button>
                           )
                         })}
                       </div>
-                      {openCount > 1 && !bothSides && !ticked.length && (
-                        <button
-                          type="button"
-                          className="btn sm ghost bal-selall"
-                          onClick={() => setSelAll(m.id, (p.openThey.length ? p.openThey : p.openYou).map((i) => i.share.id))}
-                        >
-                          {T.balSelectAllOpen}
-                        </button>
-                      )}
-                      {ticked.length > 0 && (
-                        <div className="bal-selbar">
-                          <span className="bal-selbar-txt">{T.balSelectedN(ticked.length, money(selSum, cur))}</span>
-                          <button
-                            type="button"
-                            className="btn sm bal-settle"
-                            onClick={() => openPay(selItems.filter((i) => openById[i.share.id]), payTitle, T.balSelectedSub(ticked.length))}
-                          >
-                            💸 {T.balPaySelected}
-                          </button>
-                          <button type="button" className="btn sm ghost" onClick={() => setSelAll(m.id, [])}>
-                            {T.balClearSel}
-                          </button>
-                        </div>
-                      )}
                     </details>
                   )
                 })()}
