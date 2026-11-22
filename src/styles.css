@@ -2192,6 +2192,7 @@ button.chip.friend:focus-visible {
   gap: var(--space-2xs);
 }
 .topnav-i {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
@@ -2235,7 +2236,7 @@ button.chip.friend:focus-visible {
     display: none;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .topbar-in {
     flex-wrap: wrap;
     gap: var(--space-sm) var(--space-sm);
@@ -2404,7 +2405,7 @@ button.chip.friend:focus-visible {
   display: flex;
   margin-top: var(--space-xs);
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .lrow-head {
     grid-template-columns: 40px minmax(0, 1fr) 36px;
     padding-left: var(--space-sm);
