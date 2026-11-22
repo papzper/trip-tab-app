@@ -463,7 +463,7 @@ export default function Itinerary({ tripId }) {
               </span>
             </button>
           ))}
-          {days.length === 0 && <div className="rail-note">{T.noDays}</div>}
+          {days.length === 0 && <div className="note-empty">{T.noDays}</div>}
         </div>
         <form className="add-day" onSubmit={submitDayForm}>
           <input
@@ -513,7 +513,7 @@ export default function Itinerary({ tripId }) {
           <div className="search-box" ref={searchBoxRef} />
 
           <div className="pin-list">
-            {activeDayPins.length === 0 && <div className="rail-note">{T.noPinsForDay}</div>}
+            {activeDayPins.length === 0 && <div className="note-empty">{T.noPinsForDay}</div>}
             {activeDayPins.map((p, i) => (
               <div className="pin-row" key={p.id} style={{ '--c': colorOfDay(p.day_id) }}>
                 <span className="pin-num">{i + 1}</span>

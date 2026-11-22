@@ -1268,7 +1268,6 @@ button.chip.friend.paid:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
   padding: var(--space-xs);
-  box-shadow: var(--shadow-pill);
 }
 
 .map-toolbar .check {
@@ -2446,4 +2445,13 @@ button.chip.friend:focus-visible {
 
 .payer-pick {
   margin-bottom: var(--space-md);
+}
+
+.note-empty {
+  padding: var(--space-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1.5;
 }
