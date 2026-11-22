@@ -1233,6 +1233,28 @@ button.chip.friend.paid:hover {
   max-width: 160px;
 }
 
+@media (min-width: 720px) {
+  /* date, optional name and the button sit on one row from tablet width up */
+  .add-day {
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .add-day .in {
+    width: auto;
+  }
+  .add-day .in:first-child {
+    flex: none;
+    width: 160px;
+  }
+  .add-day .in:nth-child(2) {
+    flex: 1;
+    min-width: 0;
+  }
+  .add-day .btn {
+    flex: none;
+  }
+}
+
 .itin-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 420px);
