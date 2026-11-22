@@ -1290,7 +1290,6 @@ button.chip.friend.paid:hover {
   padding: var(--space-xs) var(--space-sm);
   font-size: 13px;
   color: var(--ink-soft);
-  box-shadow: var(--shadow-pill);
 }
 
 .itin-side {
