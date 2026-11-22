@@ -5,6 +5,9 @@ import { useToast } from './Toasts.jsx'
 import { T } from '../i18n'
 import { fmtDate, todayISO } from '../lib/format'
 import { PALETTE, autoColorMap } from '../lib/palette'
+import { compressImage } from '../lib/payments'
+import { PIN_BUCKET, PIN_FILE_MAX, extOf, isImage } from '../lib/pinFiles'
+import PinFilesModal from './PinFilesModal.jsx'
 
 const THAILAND_CENTER = { lat: 13.7563, lng: 100.5018 }
 // Postgres raw code for an undefined table, or PostgREST's own
@@ -57,6 +60,10 @@ export default function Itinerary({ tripId }) {
 
   const [days, setDays] = useState([])
   const [pins, setPins] = useState([])
+  const [pinFiles, setPinFiles] = useState([])
+  const [filesReady, setFilesReady] = useState(false) // false until schema.sql has created pin_files
+  const [filesPinId, setFilesPinId] = useState(null)
+  const [filesBusy, setFilesBusy] = useState(false)
   const [ready, setReady] = useState(false)
   const [setupMissing, setSetupMissing] = useState(false)
   const [mapReady, setMapReady] = useState(false)
@@ -169,6 +176,14 @@ export default function Itinerary({ tripId }) {
       return
     }
     setSetupMissing(false)
+    const fRes = await supabase.from('pin_files').select('*').eq('trip_id', tripId).order('created_at', { ascending: true })
+    if (fRes.error) {
+      setFilesReady(false)
+      setPinFiles([])
+    } else {
+      setFilesReady(true)
+      setPinFiles(fRes.data || [])
+    }
     const nextDays = dRes.data || []
     setDays(nextDays)
     setPins(pRes.data || [])
@@ -187,6 +202,15 @@ export default function Itinerary({ tripId }) {
       .subscribe()
     return () => supabase.removeChannel(channel)
   }, [tripId, load])
+
+  useEffect(() => {
+    if (!mapsConfigured || !filesReady) return
+    const channel = supabase
+      .channel('itin-files-' + tripId)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pin_files', filter: 'trip_id=eq.' + tripId }, load)
+      .subscribe()
+    return () => supabase.removeChannel(channel)
+  }, [tripId, filesReady, load])
 
   // ---- map init --------------------------------------------------------
   useEffect(() => {
@@ -360,11 +384,78 @@ export default function Itinerary({ tripId }) {
     toast(T.tDayDeleted)
   }
 
+  // ---- pin files ---------------------------------------------------------
+  const filesByPin = useMemo(() => {
+    const map = {}
+    pinFiles.forEach((f) => (map[f.pin_id] = [...(map[f.pin_id] || []), f]))
+    return map
+  }, [pinFiles])
+
+  async function attachFiles(pin, list) {
+    setFilesBusy(true)
+    let added = 0
+    for (const file of list) {
+      if (file.size > PIN_FILE_MAX) {
+        toast(T.errFileTooBig(file.name), true)
+        continue
+      }
+      const body = isImage(file.type) ? await compressImage(file, 2400, 0.86) : file
+      const mime = body.type || file.type || 'application/octet-stream'
+      const path = tripId + '/' + pin.id + '/' + crypto.randomUUID() + extOf(file.name)
+      const up = await supabase.storage.from(PIN_BUCKET).upload(path, body, { contentType: mime, upsert: false })
+      if (up.error) {
+        toast(T.errFileUpload, true)
+        continue
+      }
+      const { error } = await supabase.from('pin_files').insert({
+        trip_id: tripId,
+        pin_id: pin.id,
+        path,
+        name: file.name,
+        mime,
+        size_bytes: body.size
+      })
+      if (error) {
+        supabase.storage.from(PIN_BUCKET).remove([path]).catch(() => {})
+        toast(error.message, true)
+        continue
+      }
+      added += 1
+    }
+    setFilesBusy(false)
+    if (added) {
+      toast(T.tFilesAdded(added))
+      await load()
+    }
+  }
+
+  async function deleteFile(file) {
+    const { error } = await supabase.from('pin_files').delete().eq('id', file.id)
+    if (error) return toast(error.message, true)
+    supabase.storage.from(PIN_BUCKET).remove([file.path]).catch(() => {})
+    toast(T.tFileDeleted)
+    await load()
+  }
+
+  // a short-lived link: the file is shown in the page, nothing is downloaded to the device
+  const getFileUrl = useCallback(async (file) => {
+    const { data, error } = await supabase.storage.from(PIN_BUCKET).createSignedUrl(file.path, 3600)
+    return error ? null : data.signedUrl
+  }, [])
+
+  function openFiles(pin) {
+    setPinMenuFor(null)
+    if (!filesReady) return toast(T.warnFilesOff, true)
+    setFilesPinId(pin.id)
+  }
+
   // ---- pin actions --------------------------------------------------------
   async function deletePin(pin) {
     if (!window.confirm(T.confirmDelPin(pin.name))) return
+    const files = filesByPin[pin.id] || []
     const { error } = await supabase.from('trip_pins').delete().eq('id', pin.id)
     if (error) return toast(error.message, true)
+    if (files.length) supabase.storage.from(PIN_BUCKET).remove(files.map((f) => f.path)).catch(() => {})
     toast(T.tPinDeleted)
   }
 
@@ -567,10 +658,20 @@ export default function Itinerary({ tripId }) {
                     </>
                   )}
                 </span>
-                <button type="button" className="pin-main" onClick={() => focusPin(p)}>
-                  <span className="pin-name">{p.name}</span>
-                  {p.note && <span className="pin-note">{p.note}</span>}
-                </button>
+                <div className="pin-body">
+                  <button type="button" className="pin-main" onClick={() => focusPin(p)}>
+                    <span className="pin-name">{p.name}</span>
+                    {p.note && <span className="pin-note">{p.note}</span>}
+                  </button>
+                  {(filesByPin[p.id] || []).length > 0 && (
+                    <button type="button" className="pin-files-chip" onClick={() => openFiles(p)}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 12.5 12.7 20.8a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
+                      </svg>
+                      {T.pinFilesChip(filesByPin[p.id].length)}
+                    </button>
+                  )}
+                </div>
                 <div className="pin-act">
                   <button type="button" className="btn sm ghost" title={T.moveUp} disabled={i === 0} onClick={() => movePin(p, -1)}>
                     ↑
@@ -614,6 +715,14 @@ export default function Itinerary({ tripId }) {
                             type="button"
                             role="menuitem"
                             className="pin-menu-item"
+                            onClick={() => openFiles(p)}
+                          >
+                            {T.pinFilesMenu}
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="pin-menu-item"
                             onClick={() => {
                               setPinMenuFor(null)
                               duplicatePin(p)
@@ -652,6 +761,17 @@ export default function Itinerary({ tripId }) {
           </div>
         </div>
       </div>
+      {filesPinId && pins.find((x) => x.id === filesPinId) && (
+        <PinFilesModal
+          pin={pins.find((x) => x.id === filesPinId)}
+          files={filesByPin[filesPinId] || []}
+          busy={filesBusy}
+          onAttach={(list) => attachFiles(pins.find((x) => x.id === filesPinId), list)}
+          onDelete={deleteFile}
+          getUrl={getFileUrl}
+          onClose={() => setFilesPinId(null)}
+        />
+      )}
     </div>
   )
 }

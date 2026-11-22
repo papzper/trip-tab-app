@@ -784,6 +784,68 @@ exception when others then
 end $$;
 
 
+-- ----------------------------------------------------------------------------
+--  pin_files  (files attached to a place on the itinerary: tickets, bookings, maps ...)
+--  Anyone on the trip can attach / remove, the same "plan together" rule as the pins.
+-- ----------------------------------------------------------------------------
+create table if not exists public.pin_files (
+  id          uuid primary key default gen_random_uuid(),
+  trip_id     uuid not null references public.trips(id) on delete cascade,
+  pin_id      uuid not null references public.trip_pins(id) on delete cascade,
+  path        text not null,              -- object path inside the private 'pin-files' bucket
+  name        text not null,              -- the file's original name
+  mime        text,
+  size_bytes  integer,
+  created_by  uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+alter table public.pin_files enable row level security;
+create index if not exists pin_files_pin_idx  on public.pin_files(pin_id);
+create index if not exists pin_files_trip_idx on public.pin_files(trip_id);
+alter table public.pin_files replica identity full;
+
+drop policy if exists "pin_files_read"   on public.pin_files;
+drop policy if exists "pin_files_insert" on public.pin_files;
+drop policy if exists "pin_files_delete" on public.pin_files;
+create policy "pin_files_read" on public.pin_files for select using (public.is_trip_member(trip_id));
+create policy "pin_files_insert" on public.pin_files for insert
+  with check (
+    public.is_trip_member(trip_id)
+    and exists (select 1 from public.trip_pins p where p.id = pin_id and p.trip_id = pin_files.trip_id)
+  );
+create policy "pin_files_delete" on public.pin_files for delete using (public.is_trip_member(trip_id));
+
+-- private bucket, first folder = trip id, trip members only (10 MB per file).
+-- Wrapped so a storage-schema difference can never abort the rest of this script.
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit)
+  values ('pin-files', 'pin-files', false, 10485760)
+  on conflict (id) do update set file_size_limit = 10485760;
+
+  create or replace function public.trip_folder_ok(object_name text)
+  returns boolean language plpgsql stable security definer set search_path = public as $f$
+  begin
+    return public.is_trip_member(split_part(object_name, '/', 1)::uuid);
+  exception when others then
+    return false;
+  end;
+  $f$;
+
+  drop policy if exists "pinfiles_read"   on storage.objects;
+  drop policy if exists "pinfiles_insert" on storage.objects;
+  drop policy if exists "pinfiles_delete" on storage.objects;
+  create policy "pinfiles_read" on storage.objects for select to authenticated
+    using (bucket_id = 'pin-files' and public.trip_folder_ok(name));
+  create policy "pinfiles_insert" on storage.objects for insert to authenticated
+    with check (bucket_id = 'pin-files' and public.trip_folder_ok(name));
+  create policy "pinfiles_delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'pin-files' and public.trip_folder_ok(name));
+exception when others then
+  raise notice 'could not set up the pin-files bucket automatically (%). Create a private bucket named "pin-files" in Storage and add read/insert/delete policies for authenticated users.', sqlerrm;
+end $$;
+
+
 -- ============================================================================
 --  realtime  (so open tabs update live)
 -- ============================================================================
@@ -796,4 +858,5 @@ begin
   begin execute 'alter publication supabase_realtime add table public.share_payments'; exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.trip_days';      exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.trip_pins';      exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.pin_files';      exception when duplicate_object then null; end;
 end $$;

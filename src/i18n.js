@@ -117,6 +117,28 @@ export const T = {
   edit: 'แก้ไข',
   del: 'ลบ',
 
+  // pin files (attachments on a place)
+  pinFilesMenu: 'ไฟล์แนบ',
+  pinFilesTitle: (name) => `ไฟล์แนบ: ${name}`,
+  pinFilesChip: (n) => `ไฟล์แนบ ${n}`,
+  pinAttach: 'แนบไฟล์',
+  pinAttaching: 'กำลังอัปโหลด…',
+  pinFilesEmpty: 'ยังไม่มีไฟล์แนบ',
+  pinFilesHint: 'ภาพและ PDF เปิดดูบนเว็บได้เลย ไฟล์ชนิดอื่นแนบได้แต่ต้องเปิดในแท็บใหม่ ขนาดไม่เกิน 10 MB ต่อไฟล์',
+  pinFileView: 'ดู',
+  pinFileBack: 'กลับไปรายการ',
+  pinFileOpenTab: 'เปิดในแท็บใหม่',
+  pinFileNoPreview: 'ไฟล์ชนิดนี้ดูตัวอย่างในหน้าเว็บไม่ได้',
+  pinFileDelete: 'ลบ',
+  pinFileLoading: 'กำลังโหลดไฟล์…',
+  pinFileLoadFail: 'เปิดไฟล์ไม่ได้ ลองใหม่อีกครั้ง',
+  confirmDelFile: (n) => `ลบไฟล์ "${n}"?`,
+  errFileTooBig: (n) => `"${n}" ใหญ่เกิน 10 MB`,
+  errFileUpload: 'แนบไฟล์ไม่สำเร็จ ตรวจว่ารัน supabase/schema.sql ใหม่แล้ว (สร้าง bucket "pin-files")',
+  warnFilesOff: 'ต้องรัน supabase/schema.sql ใหม่ใน Supabase ก่อน จึงจะแนบไฟล์ได้',
+  tFilesAdded: (n) => `แนบไฟล์แล้ว ${n} ไฟล์`,
+  tFileDeleted: 'ลบไฟล์แล้ว',
+
   // payments (partial transfers + slips)
   payRecord: 'บันทึกการโอน',
   payReceiveFrom: (n) => `รับเงินจาก ${n}`,
