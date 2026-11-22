@@ -49,6 +49,7 @@ export default function TripView({
   const [claimPickerFor, setClaimPickerFor] = useState(null)
   const [balMenuFor, setBalMenuFor] = useState(null)
   const [showAddFriend, setShowAddFriend] = useState(false)
+  const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
 
   useEffect(() => {
@@ -58,6 +59,7 @@ export default function TripView({
     setShowAddExpense(false)
     setShowAddFriend(false)
     setPayFor(null)
+    setRowOpen({})
     setClaimPickerFor(null)
     setBalMenuFor(null)
   }, [trip.id])
@@ -193,6 +195,10 @@ export default function TripView({
   }, [expenses, memberById, userId])
   const payTargets = payFor ? payFor.shareIds.map((id) => shareIndex[id]).filter(Boolean) : []
 
+  function toggleRow(id) {
+    setRowOpen((cur) => ({ ...cur, [id]: !cur[id] }))
+  }
+
   function openPay(items, title, subtitle, allowAdd = true) {
     setPayFor({ shareIds: items.map((i) => i.share.id), title, subtitle, allowAdd })
   }
@@ -275,27 +281,25 @@ export default function TripView({
 
       {tab === 'expenses' && (
         <>
-      {/* summary tiles */}
+      {/* summary figures */}
       <section className="block">
-        <div className="tiles">
-          <div className="tile">
-            <div className="k">
-              {net > 0 ? T.tNetOwedToYou : net < 0 ? T.tNetYouOwe : T.tAllClear}
-            </div>
-            <div className="v big">{net === 0 ? '—' : money(Math.abs(net), cur)}</div>
-            <div className="sub">{owingCount === 0 ? T.allSquare : T.netAcross(owingCount)}</div>
+        <dl className="figs">
+          <div className="fig fig-lead">
+            <dt>{net > 0 ? T.tNetOwedToYou : net < 0 ? T.tNetYouOwe : T.tAllClear}</dt>
+            <dd className="v num">{net === 0 ? '—' : money(Math.abs(net), cur)}</dd>
+            <dd className="fig-sub">{owingCount === 0 ? T.allSquare : T.netAcross(owingCount)}</dd>
           </div>
-          <div className="tile">
-            <div className="k">{T.tYouPaidTrip}</div>
-            <div className="v mid">{money(youPaidTotal, cur)}</div>
-            <div className="sub">{T.nItems(expenses.filter((e) => e.paid_by_member_id === viewerId).length)}</div>
+          <div className="fig">
+            <dt>{T.tYouPaidTrip}</dt>
+            <dd className="v num">{money(youPaidTotal, cur)}</dd>
+            <dd className="fig-sub">{T.nItems(expenses.filter((e) => e.paid_by_member_id === viewerId).length)}</dd>
           </div>
-          <div className="tile">
-            <div className="k">{T.tYourShareTotal}</div>
-            <div className="v mid">{money(yourShareTotal, cur)}</div>
-            <div className="sub">{T.ofTotal(money(youPaidTotal, cur))}</div>
+          <div className="fig">
+            <dt>{T.tYourShareTotal}</dt>
+            <dd className="v num">{money(yourShareTotal, cur)}</dd>
+            <dd className="fig-sub">{T.ofTotal(money(youPaidTotal, cur))}</dd>
           </div>
-        </div>
+        </dl>
       </section>
 
       <div className="subtabs" role="tablist">
@@ -311,10 +315,10 @@ export default function TripView({
       {/* balances */}
       {view === 'balances' && (
       <section className="block">
-        <div className="bal-list">
-          {otherMembers.length === 0 && (
-            <div className="empty">{ownerView ? T.noFriends : T.noBalances}</div>
-          )}
+        {otherMembers.length === 0 && (
+          <div className="empty">{ownerView ? T.noFriends : T.noBalances}</div>
+        )}
+        <ul className="ledger">
           {otherMembers.map((m) => {
             const p = pairWith(m.id)
             const interacts = p.totalBetween > 0
@@ -327,9 +331,12 @@ export default function TripView({
             const canClaim = manage && !m.user_id && linkableMembers.length > 0
             const canRemove = manage && !referenced[m.id]
             const initial = initialOf(nameOf(m))
+            const open = !!rowOpen[m.id]
+            const bothSides = p.openThey.length > 0 && p.openYou.length > 0
+            const openCount = p.openThey.length + p.openYou.length
             return (
-              <div className={'bal bal-' + state} key={m.id}>
-                <div className="bal-top">
+              <li className={'lrow lrow-' + state + (open ? ' is-open' : '')} key={m.id}>
+                <div className="lrow-head">
                   <span className="color-picker">
                     {ownerView ? (
                       <button
@@ -370,14 +377,58 @@ export default function TripView({
                       </>
                     )}
                   </span>
-                  <div className="bal-who">
-                    <span className="bal-name-text">{nameOf(m)}</span>
-                    {manage && (
-                      <span className={'bal-status' + (m.user_id ? ' linked' : '')}>
-                        {m.user_id ? T.inviteLinked : T.invitePending}
+                  <button
+                    type="button"
+                    className="lrow-toggle"
+                    aria-expanded={open}
+                    aria-controls={'lrow-body-' + m.id}
+                    onClick={() => toggleRow(m.id)}
+                  >
+                    <span className="lrow-who">
+                      <span className="bal-name-text">{nameOf(m)}</span>
+                      <span className="lrow-sub">
+                        {manage && (
+                          <span className={'bal-status' + (m.user_id ? ' linked' : '')}>
+                            {m.user_id ? T.inviteLinked : T.invitePending}
+                          </span>
+                        )}
+                        {p.all.length > 0 && (
+                          <span className={openCount === 0 ? 'all-paid' : undefined}>
+                            {openCount === 0 ? T.balItemsAllPaid : T.balItemsOpen(openCount)}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </div>
+                    </span>
+                    <span className="lrow-state">
+                      <span className={'bal-pill ' + state}>
+                        {state === 'owed'
+                          ? T.balOwed
+                          : state === 'owe'
+                            ? T.balOwe
+                            : state === 'clear'
+                              ? '✓ ' + T.balClear
+                              : T.noSharedItems}
+                      </span>
+                    </span>
+                    <span className="lrow-prog">
+                      {interacts && (
+                        <>
+                          <span className="bal-bar">
+                            <span style={{ width: pct + '%' }} />
+                          </span>
+                          <span className="bal-caption">
+                            {T.balPaidProgress(money(p.paidBetween, cur), money(p.totalBetween, cur))}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <span className="lrow-amt num">
+                      {state === 'owed' || state === 'owe' ? money(Math.abs(p.net), cur) : '—'}
+                    </span>
+                    <svg className="lrow-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
                   {manage && (
                     <span className="bal-menu-wrap">
                       <button
@@ -406,7 +457,7 @@ export default function TripView({
                                 onCopyInvite(m.id)
                               }}
                             >
-                              🔗 {T.copyLink}
+                              {T.copyLink}
                             </button>
                             {canClaim && (
                               <button
@@ -418,7 +469,7 @@ export default function TripView({
                                   setClaimPickerFor(m.id)
                                 }}
                               >
-                                👥 {T.claimMemberBtn}
+                                {T.claimMemberBtn}
                               </button>
                             )}
                             {canRemove && (
@@ -466,45 +517,9 @@ export default function TripView({
                     </span>
                   )}
                 </div>
-
-                <div className="bal-amount">
-                  <span className={'bal-pill ' + state}>
-                    {state === 'owed'
-                      ? T.balOwed
-                      : state === 'owe'
-                        ? T.balOwe
-                        : state === 'clear'
-                          ? '✓ ' + T.balClear
-                          : T.noSharedItems}
-                  </span>
-                  {(state === 'owed' || state === 'owe') && (
-                    <div className="bal-money">{money(Math.abs(p.net), cur)}</div>
-                  )}
-                </div>
-
-                {interacts && (
-                  <div className="bal-progress">
-                    <div className="bal-bar">
-                      <span style={{ width: pct + '%' }} />
-                    </div>
-                    <div className="bal-caption">
-                      {T.balPaidProgress(money(p.paidBetween, cur), money(p.totalBetween, cur))}
-                    </div>
-                  </div>
-                )}
-
-                {p.all.length > 0 && (() => {
-                  const bothSides = p.openThey.length > 0 && p.openYou.length > 0
-                  const openCount = p.openThey.length + p.openYou.length
-                  return (
-                    <details className="bal-items">
-                      <summary>
-                        <span>{T.balItemsTitle(p.all.length)}</span>
-                        <span className={'bal-items-open' + (openCount === 0 ? ' all-paid' : '')}>
-                          {openCount === 0 ? T.balItemsAllPaid : T.balItemsOpen(openCount)}
-                        </span>
-                      </summary>
-                      <div className="bal-item-list">
+                {open && (
+                  <div className="lrow-body" id={'lrow-body-' + m.id}>
+                    <div className="bal-item-list">
                         {p.all.map(({ share: s, expense: e }) => {
                           const rem = remainingOf(s)
                           const paid = paidOf(s)
@@ -520,7 +535,7 @@ export default function TripView({
                                 openPay(
                                   [{ share: s }],
                                   T.payItemTitle(e.description),
-                                  nameOf(m) + ' · ' + money(s.amount_cents, cur),
+                                  nameOf(m) + ', ' + money(s.amount_cents, cur),
                                   true
                                 )
                               }
@@ -535,7 +550,7 @@ export default function TripView({
                                 </span>
                                 <span className="bal-item-sub">
                                   {fmtDate(e.spent_on)}
-                                  {bothSides && ' · ' + (dir === 'they' ? T.balOwed : T.balOwe)}
+                                  {bothSides && ', ' + (dir === 'they' ? T.balOwed : T.balOwe)}
                                 </span>
                               </span>
                               <span className="bal-item-amt">
@@ -557,24 +572,22 @@ export default function TripView({
                           )
                         })}
                       </div>
-                    </details>
-                  )
-                })()}
-
-                {p.hasPayments && (
-                  <div className="bal-act">
-                    <button
-                      className="btn sm ghost"
-                      onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
-                    >
-                      {T.payHistory}
-                    </button>
+                    {p.hasPayments && (
+                      <div className="bal-act">
+                        <button
+                          className="btn sm ghost"
+                          onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
+                        >
+                          {T.payHistory}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
 
         {ownerView && (
           <button type="button" className="btn sm" onClick={() => setShowAddFriend(true)}>
@@ -631,9 +644,13 @@ export default function TripView({
                   </span>
                   <span className="exp-total">{money(e.amount_cents, cur)}</span>
                   <span className="exp-sub">
-                    {payerLabel} · {otherShares.length ? T.splitWith(otherShares.length) : T.justYou}
-                    {e.pay_method === 'cash' && ' · 💵 ' + T.payCash}
-                    {e.pay_method === 'card' && ' · 💳 ' + (e.card_name || T.payCard)}
+                    {[
+                      payerLabel,
+                      otherShares.length ? T.splitWith(otherShares.length) : T.justYou,
+                      e.pay_method === 'cash' ? T.payCash : e.pay_method === 'card' ? e.card_name || T.payCard : null
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
                   </span>
                   {e.note && <span className="exp-note">{e.note}</span>}
                 </div>
@@ -673,7 +690,7 @@ export default function TripView({
                           openPay(
                             [{ share: s }],
                             T.payItemTitle(e.description),
-                            label + ' · ' + amt,
+                            label + ', ' + amt,
                             allowed
                           )
                         }

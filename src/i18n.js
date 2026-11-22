@@ -40,7 +40,7 @@ export const T = {
   copyTripInviteHint: 'ลิงก์เดียว ส่งให้เพื่อนกี่คนก็ได้ ใครกดก็เข้าร่วมทริปได้เลย',
   rename: 'เปลี่ยนชื่อ',
   delTrip: 'ลบทริป',
-  peopleCur: (n, cur) => `${n} คน · คิดเป็นสกุล ${cur}`,
+  peopleCur: (n, cur) => `${n} คน, คิดเป็นสกุล ${cur}`,
 
   // tiles
   tOwedToYou: 'เพื่อนค้างคุณ',
@@ -55,8 +55,8 @@ export const T = {
   ofTotal: (s) => `จากทั้งหมด ${s}`,
 
   // net position (multi-payer)
-  tNetOwedToYou: 'สุทธิ · เพื่อนค้างคุณ',
-  tNetYouOwe: 'สุทธิ · คุณค้างเพื่อน',
+  tNetOwedToYou: 'สุทธิ: เพื่อนค้างคุณ',
+  tNetYouOwe: 'สุทธิ: คุณค้างเพื่อน',
   tAllClear: 'เคลียร์กันหมดแล้ว',
   tYouPaidTrip: 'คุณจ่ายในทริปนี้',
   tYourShareTotal: 'ยอดส่วนของคุณ',

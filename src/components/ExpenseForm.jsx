@@ -189,8 +189,8 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
               <div className="who-label">{T.lblPayMethod}</div>
               <div className="seg" role="radiogroup" aria-label={T.lblPayMethod}>
                 {[
-                  ['cash', '💵 ' + T.payCash],
-                  ['card', '💳 ' + T.payCard]
+                  ['cash', T.payCash],
+                  ['card', T.payCard]
                 ].map(([v, label]) => (
                   <button
                     type="button"

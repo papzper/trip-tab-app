@@ -13,10 +13,37 @@ function isMissingTable(error) {
   return error && (error.code === '42P01' || error.code === 'PGRST205')
 }
 
+// Line icons for the three pin categories (interface icons, drawn rather than emoji).
+function CatIcon({ children }) {
+  return (
+    <svg className="cat-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+const SightIcon = () => (
+  <CatIcon>
+    <path d="M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10z" />
+    <circle cx="12" cy="11" r="2.2" />
+  </CatIcon>
+)
+const StayIcon = () => (
+  <CatIcon>
+    <path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5" />
+    <circle cx="7" cy="11" r="1.6" />
+  </CatIcon>
+)
+const TransportIcon = () => (
+  <CatIcon>
+    <path d="M5 16V11l1.8-4.5A2 2 0 0 1 8.7 5h6.6a2 2 0 0 1 1.9 1.5L19 11v5M3 16h18M7 19v-3M17 19v-3" />
+    <circle cx="8" cy="13" r="0.8" />
+    <circle cx="16" cy="13" r="0.8" />
+  </CatIcon>
+)
 const PIN_CATEGORIES = [
-  { key: 'sight', icon: '📍', label: T.categorySight },
-  { key: 'stay', icon: '🏨', label: T.categoryStay },
-  { key: 'transport', icon: '🚗', label: T.categoryTransport }
+  { key: 'sight', Icon: SightIcon, label: T.categorySight },
+  { key: 'stay', Icon: StayIcon, label: T.categoryStay },
+  { key: 'transport', Icon: TransportIcon, label: T.categoryTransport }
 ]
 function categoryOf(key) {
   return PIN_CATEGORIES.find((c) => c.key === key) || null
@@ -499,7 +526,10 @@ export default function Itinerary({ tripId }) {
                     aria-expanded={categoryPickerFor === p.id}
                     onClick={() => setCategoryPickerFor(categoryPickerFor === p.id ? null : p.id)}
                   >
-                    {categoryOf(p.category)?.icon || '＋'}
+                    {(() => {
+                      const cat = categoryOf(p.category)
+                      return cat ? <cat.Icon /> : '+'
+                    })()}
                   </button>
                   {categoryPickerFor === p.id && (
                     <>
@@ -517,7 +547,7 @@ export default function Itinerary({ tripId }) {
                               setPinCategory(p, c.key)
                             }}
                           >
-                            {c.icon} {c.label}
+                            <c.Icon /> {c.label}
                           </button>
                         ))}
                         {p.category && (
@@ -599,7 +629,7 @@ export default function Itinerary({ tripId }) {
                             rel="noopener noreferrer"
                             onClick={() => setPinMenuFor(null)}
                           >
-                            🧭 {T.navigatePin}
+                            {T.navigatePin}
                           </a>
                           <button
                             type="button"

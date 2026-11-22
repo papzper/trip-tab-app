@@ -5,10 +5,9 @@ import { useAuth, signOut } from '../auth.jsx'
 import { useToast } from '../components/Toasts.jsx'
 import { T } from '../i18n'
 import TripView from '../components/TripView.jsx'
-import Spike from '../components/Spike.jsx'
+import TopBar from '../components/TopBar.jsx'
 import Modal from '../components/Modal.jsx'
 import { compressImage } from '../lib/payments'
-import ThemeToggle from '../components/ThemeToggle.jsx'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
 const SEL_KEY = 'tripTab.selected'
@@ -368,7 +367,10 @@ export default function Home() {
             onClick={() => select(t.id)}
           >
             <span className="t-name">{t.name}</span>
-            <span className="t-meta">{(t.owner_id === user.id ? 'เจ้าของ' : 'เพื่อน') + ' · ' + t.currency}</span>
+            <span className="t-meta">
+              <span>{t.owner_id === user.id ? 'เจ้าของ' : 'เพื่อน'}</span>
+              <span>{t.currency}</span>
+            </span>
           </button>
         ))}
       </div>
@@ -380,34 +382,13 @@ export default function Home() {
 
   return (
     <div className="app">
-      <aside className="rail">
-        <div className="brand">
-          <Spike size={18} />
-          <h1>{T.brand}</h1>
-        </div>
-
-        <nav className="nav" aria-label={T.mainMenu}>
-          <div className="rail-label">{T.mainMenu}</div>
-          <button className="nav-item" aria-current={tab === 'expenses' ? 'page' : undefined} onClick={() => setTab('expenses')}>
-            <span className="nav-ico" aria-hidden="true">💳</span>
-            {T.tabExpenses}
-          </button>
-          <button className="nav-item" aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => setTab('plan')}>
-            <span className="nav-ico" aria-hidden="true">🗺️</span>
-            {T.tabPlan}
-          </button>
-        </nav>
-
-        <div className="rail-foot">
-          <ThemeToggle />
-          <span className={'conn ' + (ownerView ? 'live' : 'friend')}>
-            {detail ? (ownerView ? T.connOwner : T.connFriend) : T.tagline}
-          </span>
-          <button className="btn ghost sm" onClick={() => signOut()}>
-            {T.signOut} · {user.email}
-          </button>
-        </div>
-      </aside>
+      <TopBar
+        tab={tab}
+        onTab={setTab}
+        email={user.email}
+        roleNote={detail ? (ownerView ? T.connOwner : T.connFriend) : T.tagline}
+        onSignOut={() => signOut()}
+      />
 
       <main className="main">
         {!detail && !detailLoading && (

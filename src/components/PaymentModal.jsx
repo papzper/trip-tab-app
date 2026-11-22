@@ -227,9 +227,10 @@ export default function PaymentModal({
                     </div>
                   ) : (
                     <button type="button" className="slip-drop" onClick={() => fileRef.current?.click()}>
-                      <span className="slip-ico" aria-hidden="true">
-                        🧾
-                      </span>
+                      <svg className="slip-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M12 16V4M7 9l5-5 5 5" />
+                        <path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+                      </svg>
                       {T.paySlipPick}
                     </button>
                   )}
@@ -290,7 +291,7 @@ export default function PaymentModal({
                   <span className="pay-when">{fmtWhen(p.paid_on)}</span>
                 </div>
                 <div className="pay-row-sub">
-                  {[p.who, p.expense?.description, p.note].filter(Boolean).join(' · ')}
+                  {[p.who, p.expense?.description, p.note].filter(Boolean).join(', ')}
                 </div>
               </div>
               {canDelete(p, p.expense) && (
