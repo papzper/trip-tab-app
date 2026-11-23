@@ -75,6 +75,7 @@ export default function Itinerary({ tripId }) {
   const [editingDayId, setEditingDayId] = useState(null)
   const [dayFormOpen, setDayFormOpen] = useState(false)
   const [dayMenuFor, setDayMenuFor] = useState(null)
+  const stripRef = useRef(null)
   const [pinMenuFor, setPinMenuFor] = useState(null)
   const [categoryPickerFor, setCategoryPickerFor] = useState(null)
 
@@ -213,6 +214,28 @@ export default function Itinerary({ tripId }) {
       .subscribe()
     return () => supabase.removeChannel(channel)
   }, [tripId, filesReady, load])
+
+  // soft fade only on the side(s) where the day strip still has more to scroll
+  const updateStripFade = useCallback(() => {
+    const el = stripRef.current
+    if (!el) return
+    const more = (cond) => (cond ? '28px' : '0px')
+    el.style.setProperty('--fade-l', more(el.scrollLeft > 4))
+    el.style.setProperty('--fade-r', more(el.scrollLeft + el.clientWidth < el.scrollWidth - 4))
+  }, [])
+  useEffect(() => {
+    const el = stripRef.current
+    if (!el) return
+    updateStripFade()
+    // keep the selected day in view as days are added or selected
+    el.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    el.addEventListener('scroll', updateStripFade, { passive: true })
+    window.addEventListener('resize', updateStripFade)
+    return () => {
+      el.removeEventListener('scroll', updateStripFade)
+      window.removeEventListener('resize', updateStripFade)
+    }
+  }, [days, activeDayId, ready, updateStripFade])
 
   // ---- map init --------------------------------------------------------
   useEffect(() => {
@@ -521,7 +544,7 @@ export default function Itinerary({ tripId }) {
     <div className={ready ? 'itin' : 'itin is-loading'}>
       <div className="itin-days">
         <div className="day-row">
-          <div className="day-strip" role="tablist" aria-label={T.tabPlan}>
+          <div className="day-strip" ref={stripRef} role="tablist" aria-label={T.tabPlan}>
             {days.map((d) => (
               <button
                 key={d.id}

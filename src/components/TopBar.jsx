@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { T } from '../i18n'
 import Spike from './Spike.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
@@ -21,6 +22,72 @@ function IconMap() {
   )
 }
 
+// Theme and sign-out live behind one account button so the bar stays quiet.
+function AccountMenu({ email, roleNote, onSignOut }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false)
+    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown, { passive: true })
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const initial = (email || '?').trim().charAt(0).toUpperCase()
+  return (
+    <div className="acct" ref={ref}>
+      <button
+        type="button"
+        className="acct-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={T.accountMenu}
+        title={email}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="acct-initial" aria-hidden="true">
+          {initial}
+        </span>
+        <svg className="acct-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="pin-menu acct-menu" role="menu">
+          <div className="acct-head">
+            <span className="acct-email">{email}</span>
+            {roleNote && <span className="acct-role">{roleNote}</span>}
+          </div>
+          <div className="acct-theme">
+            <span className="acct-label">{T.themeLabel}</span>
+            <ThemeToggle />
+          </div>
+          <div className="menu-sep" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="pin-menu-item"
+            onClick={() => {
+              setOpen(false)
+              onSignOut()
+            }}
+          >
+            {T.signOut}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function TopBar({ tab, onTab, email, roleNote, onSignOut }) {
   return (
     <header className="topbar">
@@ -40,11 +107,7 @@ export default function TopBar({ tab, onTab, email, roleNote, onSignOut }) {
           </button>
         </nav>
         <div className="topbar-end">
-          {roleNote && <span className="role-note">{roleNote}</span>}
-          <ThemeToggle />
-          <button className="btn ghost sm" onClick={onSignOut} title={email}>
-            {T.signOut}
-          </button>
+          <AccountMenu email={email} roleNote={roleNote} onSignOut={onSignOut} />
         </div>
       </div>
     </header>

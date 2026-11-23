@@ -254,6 +254,7 @@ export const T = {
 
   // theme
   themeLabel: 'ธีม',
+  accountMenu: 'บัญชีของฉัน',
   themeLight: 'สว่าง',
   themeDark: 'มืด',
   themeAuto: 'อัตโนมัติ',

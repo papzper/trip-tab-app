@@ -2086,33 +2086,16 @@ button.chip.friend:focus-visible {
   gap: var(--space-sm);
 }
 
-.role-note {
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-
-@media (max-width: 900px) {
-.role-note {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-.topbar-in {
+@media (max-width: 600px) {
+  .topbar-in {
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-sm);
+    gap: var(--space-sm);
   }
-
-.topnav {
+  .topnav {
     order: 3;
     width: 100%;
   }
-
-.theme-lab {
-    display: none;
-  }
-
-.topnav-i {
+  .topnav-i {
     flex: 1;
     justify-content: center;
   }
@@ -2750,4 +2733,84 @@ button.chip.friend:focus-visible {
   .add-day-btns .btn.primary {
     flex: 1;
   }
+}
+
+/* ---------- account menu (theme + sign out) ---------- */
+.acct {
+  position: relative;
+}
+.acct-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-2xs);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+.acct-btn:hover {
+  border-color: var(--ink-faint);
+  color: var(--ink);
+}
+.acct-btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.acct-initial {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.acct-chev {
+  width: 16px;
+  height: 16px;
+}
+.acct-menu {
+  min-width: 280px;
+  padding: var(--space-xs);
+  gap: var(--space-xs);
+}
+.acct-head {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-xs) var(--space-xs) var(--space-2xs);
+}
+.acct-email {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.acct-role {
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+.acct-theme {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+}
+.acct-label {
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+.acct-theme .theme-toggle {
+  width: 100%;
+}
+.acct-theme .theme-opt {
+  flex: 1;
+  justify-content: center;
+}
+
+/* ---------- day strip: soft edge where it keeps scrolling ---------- */
+.day-strip {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, var(--color-ink) var(--fade-l), var(--color-ink) calc(100% - var(--fade-r)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, var(--color-ink) var(--fade-l), var(--color-ink) calc(100% - var(--fade-r)), transparent 100%);
 }
