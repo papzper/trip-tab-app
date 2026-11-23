@@ -422,13 +422,13 @@ select.in {
   display: flex;
   align-items: flex-start;
   gap: var(--space-md);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   margin-bottom: 28px;
 }
 
 .trip-head .titles {
   flex: 1;
-  min-width: 200px;
+  min-width: 0;
 }
 
 .trip-head h2 {
@@ -2610,17 +2610,6 @@ button.chip.friend:focus-visible {
   flex-wrap: nowrap;
   align-items: center;
 }
-@media (max-width: 640px) {
-  .trip-head .titles {
-    flex-basis: 100%;
-  }
-  .trip-head .head-actions {
-    width: 100%;
-  }
-  .trip-head .head-actions .btn.primary {
-    flex: 1;
-  }
-}
 
 /* ---------- itinerary: days ---------- */
 .itin-days {
@@ -2863,4 +2852,90 @@ button.chip.friend:focus-visible {
 .tour-mark {
   display: inline-flex;
   align-items: center;
+}
+
+/* ---------- friends page ---------- */
+.invite-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  padding: var(--space-md) var(--space-lg);
+  margin-bottom: var(--space-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.invite-text h3 {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+.invite-text p {
+  margin-top: var(--space-3xs);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+.people-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.people-head h3 {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--line);
+}
+.person:first-child {
+  border-top: 0;
+}
+.person-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.person-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+.person-tag {
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: var(--radius-tag);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.person-status {
+  font-size: var(--text-sm);
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+.person-status.linked {
+  color: var(--good);
+}
+.empty-act {
+  margin-top: var(--space-sm);
 }

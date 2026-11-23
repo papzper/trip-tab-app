@@ -6,14 +6,10 @@ import ExpenseForm from './ExpenseForm.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 import PaymentModal from './PaymentModal.jsx'
+import MembersPanel from './MembersPanel.jsx'
 import { paidOf, remainingOf, paidRatio } from '../lib/payments'
 
-// avatar letter: skip Thai leading vowels (เ แ โ ใ ไ) so "เซฟ" shows ซ, not a lone เ
-function initialOf(name) {
-  const chars = Array.from((name || '?').trim())
-  const first = chars.find((ch) => !'เแโใไ'.includes(ch)) || chars[0] || '?'
-  return first.toUpperCase()
-}
+import { initialOf } from '../lib/people'
 
 export default function TripView({
   trip,
@@ -39,59 +35,24 @@ export default function TripView({
   onClaimMember,
   memberEmails = {},
   tab,
+  onTab,
   tripSwitcher
 }) {
-  const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null)
-  const [pickerFor, setPickerFor] = useState(null)
   const [view, setView] = useState('balances')
   const [showAddExpense, setShowAddExpense] = useState(false)
-  const [claimPickerFor, setClaimPickerFor] = useState(null)
-  const [balMenuFor, setBalMenuFor] = useState(null)
-  const [showAddFriend, setShowAddFriend] = useState(false)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
 
   useEffect(() => {
     setEditing(null)
-    setPickerFor(null)
     setView('balances')
     setShowAddExpense(false)
-    setShowAddFriend(false)
     setPayFor(null)
     setHeadMenuOpen(false)
     setRowOpen({})
-    setClaimPickerFor(null)
-    setBalMenuFor(null)
   }, [trip.id])
-
-  useEffect(() => {
-    if (!pickerFor) return
-    const onKey = (e) => {
-      if (e.key === 'Escape') setPickerFor(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [pickerFor])
-
-  useEffect(() => {
-    if (!balMenuFor) return
-    const onKey = (e) => {
-      if (e.key === 'Escape') setBalMenuFor(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [balMenuFor])
-
-  useEffect(() => {
-    if (!claimPickerFor) return
-    const onKey = (e) => {
-      if (e.key === 'Escape') setClaimPickerFor(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [claimPickerFor])
 
   const cur = trip.currency
   const viewerMember = members.find((m) => m.user_id === userId)
@@ -117,14 +78,11 @@ export default function TripView({
   let yourShareTotal = 0
   let owedToYouUnpaid = 0
   let youOweUnpaid = 0
-  const referenced = {} // member id -> appears on any expense (share or payer)
 
   expenses.forEach((e) => {
-    if (e.paid_by_member_id) referenced[e.paid_by_member_id] = true
     const payerIsViewer = e.paid_by_member_id === viewerId
     if (payerIsViewer) youPaidTotal += e.amount_cents
     ;(e.shares || []).forEach((s) => {
-      referenced[s.member_id] = true
       if (s.member_id === viewerId) yourShareTotal += s.amount_cents
       if (s.member_id === e.paid_by_member_id) return // the payer's own portion is nobody's debt
       if (payerIsViewer) owedToYouUnpaid += remainingOf(s)
@@ -215,17 +173,6 @@ export default function TripView({
 
   const otherMembers = members.filter((m) => m.id !== viewerId)
   const owingCount = otherMembers.filter((m) => pairWith(m.id).net !== 0).length
-  // linked accounts a placeholder could be folded into (e.g. someone who
-  // joined via the trip-wide link under their own name instead of claiming
-  // this pre-named placeholder)
-  const linkableMembers = members.filter((m) => m.user_id && !m.is_owner)
-
-  function claimAs(placeholder, target) {
-    if (!window.confirm(T.confirmClaimMember(nameOf(placeholder), nameOf(target)))) return
-    setClaimPickerFor(null)
-    onClaimMember(placeholder.id, target.id)
-  }
-
   function rename() {
     const n = window.prompt(T.promptRename, trip.name)
     if (n && n.trim()) onRename(trip.id, n.trim())
@@ -233,15 +180,6 @@ export default function TripView({
   function remove() {
     if (window.confirm(T.confirmDelTrip(trip.name))) onDelete(trip.id)
   }
-  function addFriend(e) {
-    e.preventDefault()
-    const n = friendName.trim()
-    if (!n) return
-    onAddMember(n)
-    setFriendName('')
-    setShowAddFriend(false)
-  }
-
   function closeExpenseModal() {
     setEditing(null)
     setShowAddExpense(false)
@@ -264,9 +202,6 @@ export default function TripView({
         </div>
         {ownerView && (
           <div className="head-actions">
-            <button className="btn sm primary" title={T.copyTripInviteHint} onClick={() => onCopyInvite()}>
-              {T.copyTripInvite}
-            </button>
             <span className="pin-menu-wrap">
               <button
                 type="button"
@@ -315,6 +250,22 @@ export default function TripView({
 
       {tab === 'plan' && <Itinerary tripId={trip.id} />}
 
+      {tab === 'members' && (
+        <MembersPanel
+          members={members}
+          expenses={expenses}
+          userId={userId}
+          ownerView={ownerView}
+          colorOf={colorOf}
+          memberEmails={memberEmails}
+          onAddMember={onAddMember}
+          onRemoveMember={onRemoveMember}
+          onCopyInvite={onCopyInvite}
+          onSetMemberColor={onSetMemberColor}
+          onClaimMember={onClaimMember}
+        />
+      )}
+
       {tab === 'expenses' && (
         <>
       {/* summary figures */}
@@ -352,7 +303,16 @@ export default function TripView({
       {view === 'balances' && (
       <section className="block">
         {otherMembers.length === 0 && (
-          <div className="empty">{ownerView ? T.noFriends : T.noBalances}</div>
+          <div className="empty">
+            {ownerView ? T.noFriends : T.noBalances}
+            {ownerView && onTab && (
+              <div className="empty-act">
+                <button type="button" className="btn sm" onClick={() => onTab('members')}>
+                  {T.goAddFriends}
+                </button>
+              </div>
+            )}
+          </div>
         )}
         <ul className="ledger">
           {otherMembers.map((m) => {
@@ -363,9 +323,6 @@ export default function TripView({
             const state = p.net > 0 ? 'owed' : p.net < 0 ? 'owe' : interacts ? 'clear' : 'none'
             const c = colorOf(m)
             const avatarStyle = { background: c, color: onColor(c) }
-            const manage = ownerView && !m.is_owner
-            const canClaim = manage && !m.user_id && linkableMembers.length > 0
-            const canRemove = manage && !referenced[m.id]
             const initial = initialOf(nameOf(m))
             const open = !!rowOpen[m.id]
             const bothSides = p.openThey.length > 0 && p.openYou.length > 0
@@ -373,45 +330,8 @@ export default function TripView({
             return (
               <li className={'lrow lrow-' + state + (open ? ' is-open' : '')} key={m.id}>
                 <div className="lrow-head">
-                  <span className="color-picker">
-                    {ownerView ? (
-                      <button
-                        type="button"
-                        className="bal-avatar is-btn"
-                        style={avatarStyle}
-                        title={T.changeColor}
-                        aria-haspopup="true"
-                        aria-expanded={pickerFor === m.id}
-                        onClick={() => setPickerFor(pickerFor === m.id ? null : m.id)}
-                      >
-                        {initial}
-                      </button>
-                    ) : (
-                      <span className="bal-avatar" style={avatarStyle}>
-                        {initial}
-                      </span>
-                    )}
-                    {ownerView && pickerFor === m.id && (
-                      <>
-                        <div className="pop-backdrop" onClick={() => setPickerFor(null)} />
-                        <div className="color-pop" role="menu">
-                          {PALETTE.map((pc) => (
-                            <button
-                              key={pc}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={c === pc}
-                              className={'swatch' + (c === pc ? ' on' : '')}
-                              style={{ background: pc }}
-                              onClick={() => {
-                                onSetMemberColor(m.id, pc)
-                                setPickerFor(null)
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </>
-                    )}
+                  <span className="bal-avatar" style={avatarStyle}>
+                    {initial}
                   </span>
                   <button
                     type="button"
@@ -423,11 +343,6 @@ export default function TripView({
                     <span className="lrow-who">
                       <span className="bal-name-text">{nameOf(m)}</span>
                       <span className="lrow-sub">
-                        {manage && (
-                          <span className={'bal-status' + (m.user_id ? ' linked' : '')}>
-                            {m.user_id ? T.inviteLinked : T.invitePending}
-                          </span>
-                        )}
                         {p.all.length > 0 && (
                           <span className={openCount === 0 ? 'all-paid' : undefined}>
                             {openCount === 0 ? T.balItemsAllPaid : T.balItemsOpen(openCount)}
@@ -465,93 +380,6 @@ export default function TripView({
                       <path d="m6 9 6 6 6-6" />
                     </svg>
                   </button>
-                  {manage && (
-                    <span className="bal-menu-wrap">
-                      <button
-                        type="button"
-                        className="btn ghost bal-more"
-                        title={T.balMore}
-                        aria-haspopup="true"
-                        aria-expanded={balMenuFor === m.id || claimPickerFor === m.id}
-                        onClick={() => {
-                          setClaimPickerFor(null)
-                          setBalMenuFor(balMenuFor === m.id ? null : m.id)
-                        }}
-                      >
-                        ⋮
-                      </button>
-                      {balMenuFor === m.id && (
-                        <>
-                          <div className="pop-backdrop" onClick={() => setBalMenuFor(null)} />
-                          <div className="pin-menu bal-menu" role="menu">
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="pin-menu-item"
-                              onClick={() => {
-                                setBalMenuFor(null)
-                                onCopyInvite(m.id)
-                              }}
-                            >
-                              {T.copyLink}
-                            </button>
-                            {canClaim && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="pin-menu-item"
-                                onClick={() => {
-                                  setBalMenuFor(null)
-                                  setClaimPickerFor(m.id)
-                                }}
-                              >
-                                {T.claimMemberBtn}
-                              </button>
-                            )}
-                            {canRemove && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="pin-menu-item danger"
-                                onClick={() => {
-                                  setBalMenuFor(null)
-                                  onRemoveMember(m.id)
-                                }}
-                              >
-                                ✕ {T.removeFriend}
-                              </button>
-                            )}
-                          </div>
-                        </>
-                      )}
-                      {claimPickerFor === m.id && (
-                        <>
-                          <div className="pop-backdrop" onClick={() => setClaimPickerFor(null)} />
-                          <div className="pin-menu bal-menu" role="menu">
-                            <div className="pin-menu-label">{T.claimMemberTitle}</div>
-                            {linkableMembers.map((lm) => (
-                              <button
-                                key={lm.id}
-                                type="button"
-                                role="menuitem"
-                                className="pin-menu-item"
-                                onClick={() => claimAs(m, lm)}
-                              >
-                                {memberEmails[lm.id] ? (
-                                  <span className="pin-menu-stack">
-                                    <span className="pin-menu-main">{memberEmails[lm.id]}</span>
-                                    <span className="pin-menu-sub">{nameOf(lm)}</span>
-                                  </span>
-                                ) : (
-                                  nameOf(lm)
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </span>
-                  )}
                 </div>
                 {open && (
                   <div className="lrow-body" id={'lrow-body-' + m.id}>
@@ -625,33 +453,7 @@ export default function TripView({
           })}
         </ul>
 
-        {ownerView && (
-          <button type="button" className="btn sm" onClick={() => setShowAddFriend(true)}>
-            + {T.addFriend}
-          </button>
-        )}
       </section>
-      )}
-
-      {showAddFriend && (
-        <Modal onClose={() => setShowAddFriend(false)}>
-          <div className="add-card">
-            <h3>{T.addFriend}</h3>
-            <form className="add-friend" onSubmit={addFriend}>
-              <input
-                className="in"
-                placeholder={T.addFriend}
-                value={friendName}
-                onChange={(e) => setFriendName(e.target.value)}
-                autoFocus
-                required
-              />
-              <button className="btn primary" type="submit">
-                {T.add}
-              </button>
-            </form>
-          </div>
-        </Modal>
       )}
 
       {/* items */}

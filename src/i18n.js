@@ -265,6 +265,11 @@ export const T = {
   newTripTitle: 'สร้างทริปใหม่',
   tabExpenses: 'ค่าใช้จ่าย',
   tabPlan: 'แผนเที่ยว',
+  tabMembers: 'เพื่อน',
+  inviteTitle: 'เชิญเพื่อนเข้าทริป',
+  peopleTitle: (n) => `เพื่อนร่วมทริป (${n} คน)`,
+  ownerTag: 'เจ้าของทริป',
+  goAddFriends: 'ไปที่หน้าเพื่อน',
 
   // itinerary — days
   planIntro: 'ปักหมุดที่เที่ยวแยกตามวัน ช่วยกันวางแผนได้ทั้งทริป',

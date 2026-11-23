@@ -421,6 +421,7 @@ export default function Home() {
             onClaimMember={claimMember}
             memberEmails={memberEmails}
             tab={tab}
+            onTab={setTab}
             tripSwitcher={tripSwitcher}
           />
         )}

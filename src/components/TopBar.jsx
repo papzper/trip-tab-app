@@ -13,6 +13,15 @@ function IconReceipt() {
     </svg>
   )
 }
+function IconPeople() {
+  return (
+    <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" />
+      <path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.8c1.9.7 3 2.3 3 5.2" />
+    </svg>
+  )
+}
 function IconMap() {
   return (
     <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -104,6 +113,10 @@ export default function TopBar({ tab, onTab, email, roleNote, onSignOut }) {
           <button className="topnav-i" aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => onTab('plan')}>
             <IconMap />
             {T.tabPlan}
+          </button>
+          <button className="topnav-i" aria-current={tab === 'members' ? 'page' : undefined} onClick={() => onTab('members')}>
+            <IconPeople />
+            {T.tabMembers}
           </button>
         </nav>
         <div className="topbar-end">
