@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { T } from '../i18n'
-import { canPreview, fmtBytes, isImage, isPdf } from '../lib/pinFiles'
+import { TITLE_MAX, canPreview, defaultTitle, fileLabel, fmtBytes, isImage, isPdf } from '../lib/pinFiles'
 import Modal from './Modal.jsx'
 
 function FileGlyph({ mime }) {
@@ -21,8 +21,11 @@ function fmtWhen(iso) {
 }
 
 // files: rows of pin_files for this place. getUrl(file) -> signed URL (or null).
-export default function PinFilesModal({ pin, files, busy, onAttach, onDelete, getUrl, onClose }) {
-  const [viewing, setViewing] = useState(null) // file being previewed
+export default function PinFilesModal({ pin, files, busy, openId, onAttach, onRename, onDelete, getUrl, onClose }) {
+  const [viewing, setViewing] = useState(() => files.find((f) => f.id === openId) || null) // file being previewed
+  const [staged, setStaged] = useState(null) // [{ file, title }] chosen, waiting for names
+  const [renaming, setRenaming] = useState(null) // { id, title }
+  const [saving, setSaving] = useState(false)
   const [urls, setUrls] = useState({}) // file id -> signed url (thumbnails and viewer)
   const [loadFail, setLoadFail] = useState(false)
   const inputRef = useRef(null)
@@ -57,7 +60,23 @@ export default function PinFilesModal({ pin, files, busy, onAttach, onDelete, ge
   function pick(e) {
     const list = Array.from(e.target.files || [])
     e.target.value = ''
-    if (list.length) onAttach(list)
+    if (list.length) setStaged(list.map((file) => ({ file, title: defaultTitle(file.name) })))
+  }
+
+  async function submitStaged(e) {
+    e.preventDefault()
+    const list = staged
+    setStaged(null)
+    await onAttach(list)
+  }
+
+  async function submitRename(e) {
+    e.preventDefault()
+    const f = files.find((x) => x.id === renaming.id)
+    setSaving(true)
+    const ok = f ? await onRename(f, renaming.title) : true
+    setSaving(false)
+    if (ok) setRenaming(null)
   }
 
   const url = viewing ? urls[viewing.id] : null
@@ -67,13 +86,44 @@ export default function PinFilesModal({ pin, files, busy, onAttach, onDelete, ge
       <div className="add-card files-card">
         <h3>{T.pinFilesTitle(pin.name)}</h3>
 
-        {viewing ? (
+        {staged ? (
+          <form className="file-stage-form" onSubmit={submitStaged}>
+            <p className="files-hint">{T.pinFileNameHint}</p>
+            {staged.map((it, i) => (
+              <div className="who" key={i}>
+                <label className="who-label" htmlFor={'ft-' + i}>
+                  {T.pinFileNameLbl}
+                </label>
+                <input
+                  id={'ft-' + i}
+                  className="in"
+                  maxLength={TITLE_MAX}
+                  autoFocus={i === 0}
+                  value={it.title}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setStaged((cur) => cur.map((x, j) => (j === i ? { ...x, title: v } : x)))
+                  }}
+                />
+                <div className="file-orig">{T.pinFileNameFor(it.file.name)}</div>
+              </div>
+            ))}
+            <div className="add-actions">
+              <button className="btn primary" type="submit" disabled={busy}>
+                {T.pinAttach}
+              </button>
+              <button className="btn" type="button" onClick={() => setStaged(null)}>
+                {T.cancel}
+              </button>
+            </div>
+          </form>
+        ) : viewing ? (
           <div className="file-view">
             <div className="file-view-bar">
               <button type="button" className="btn sm" onClick={() => setViewing(null)}>
                 {T.pinFileBack}
               </button>
-              <span className="file-view-name">{viewing.name}</span>
+              <span className="file-view-name">{fileLabel(viewing)}</span>
               {url && (
                 <a className="btn sm" href={url} target="_blank" rel="noopener noreferrer">
                   {T.pinFileOpenTab}
@@ -86,9 +136,9 @@ export default function PinFilesModal({ pin, files, busy, onAttach, onDelete, ge
               ) : !url ? (
                 <div className="file-msg">{T.pinFileLoading}</div>
               ) : isImage(viewing.mime) ? (
-                <img src={url} alt={viewing.name} />
+                <img src={url} alt={fileLabel(viewing)} />
               ) : canPreview(viewing.mime) ? (
-                <iframe src={url} title={viewing.name} />
+                <iframe src={url} title={fileLabel(viewing)} />
               ) : (
                 <div className="file-msg">{T.pinFileNoPreview}</div>
               )}
@@ -109,28 +159,62 @@ export default function PinFilesModal({ pin, files, busy, onAttach, onDelete, ge
 
             <ul className="files-list">
               {files.length === 0 && <li className="files-empty">{T.pinFilesEmpty}</li>}
-              {files.map((f) => (
+              {files.map((f) =>
+                renaming && renaming.id === f.id ? (
+                <li className="file-row editing" key={f.id}>
+                  <form className="file-rename" onSubmit={submitRename}>
+                    <label className="who-label" htmlFor="file-rename">
+                      {T.pinFileNameLbl}
+                    </label>
+                    <input
+                      id="file-rename"
+                      className="in"
+                      maxLength={TITLE_MAX}
+                      autoFocus
+                      value={renaming.title}
+                      onChange={(e) => setRenaming({ ...renaming, title: e.target.value })}
+                    />
+                    <div className="file-orig">{T.pinFileNameFor(f.name)}</div>
+                    <div className="add-actions">
+                      <button className="btn primary sm" type="submit" disabled={saving}>
+                        {T.pinFileSave}
+                      </button>
+                      <button className="btn sm" type="button" onClick={() => setRenaming(null)}>
+                        {T.cancel}
+                      </button>
+                    </div>
+                  </form>
+                </li>
+                ) : (
                 <li className="file-row" key={f.id}>
                   <button type="button" className="file-main" onClick={() => open(f)} title={T.pinFileView}>
                     <span className="file-thumb">
                       {isImage(f.mime) && urls[f.id] ? <img src={urls[f.id]} alt="" /> : <FileGlyph mime={f.mime} />}
                     </span>
                     <span className="file-text">
-                      <span className="file-name">{f.name}</span>
+                      <span className="file-name">{fileLabel(f)}</span>
                       <span className="file-sub">{[fmtBytes(f.size_bytes), fmtWhen(f.created_at)].filter(Boolean).join(', ')}</span>
                     </span>
                   </button>
                   <button
                     type="button"
                     className="btn sm ghost"
+                    onClick={() => setRenaming({ id: f.id, title: fileLabel(f) })}
+                  >
+                    {T.pinFileRename}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
                     onClick={() => {
-                      if (window.confirm(T.confirmDelFile(f.name))) onDelete(f)
+                      if (window.confirm(T.confirmDelFile(fileLabel(f)))) onDelete(f)
                     }}
                   >
                     {T.pinFileDelete}
                   </button>
                 </li>
-              ))}
+                )
+              )}
             </ul>
 
             <div className="add-actions">

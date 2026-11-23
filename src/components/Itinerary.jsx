@@ -6,9 +6,10 @@ import { T } from '../i18n'
 import { fmtDate, todayISO } from '../lib/format'
 import { PALETTE, autoColorMap } from '../lib/palette'
 import { compressImage } from '../lib/payments'
-import { PIN_BUCKET, PIN_FILE_MAX, extOf, isImage } from '../lib/pinFiles'
+import { PIN_BUCKET, PIN_FILE_MAX, TITLE_MAX, extOf, fileLabel, isImage } from '../lib/pinFiles'
 import PinFilesModal from './PinFilesModal.jsx'
 
+const FILE_CHIPS = 3 // file names shown on a place; the rest are behind "อีก N ไฟล์"
 const THAILAND_CENTER = { lat: 13.7563, lng: 100.5018 }
 // Postgres raw code for an undefined table, or PostgREST's own
 // "not in schema cache" code -- either means schema.sql hasn't been (re)run yet.
@@ -68,6 +69,7 @@ export default function Itinerary({ tripId }) {
   const [days, setDays] = useState([])
   const [pins, setPins] = useState([])
   const [pinFiles, setPinFiles] = useState([])
+  const [filesOpenId, setFilesOpenId] = useState(null) // file to show straight away when the dialog opens
   const [filesReady, setFilesReady] = useState(false) // false until schema.sql has created pin_files
   const [filesPinId, setFilesPinId] = useState(null)
   const [filesBusy, setFilesBusy] = useState(false)
@@ -431,7 +433,7 @@ export default function Itinerary({ tripId }) {
   async function attachFiles(pin, list) {
     setFilesBusy(true)
     let added = 0
-    for (const file of list) {
+    for (const { file, title } of list) {
       if (file.size > PIN_FILE_MAX) {
         toast(T.errFileTooBig(file.name), true)
         continue
@@ -449,12 +451,13 @@ export default function Itinerary({ tripId }) {
         pin_id: pin.id,
         path,
         name: file.name,
+        title: (title || '').trim().slice(0, TITLE_MAX) || null,
         mime,
         size_bytes: body.size
       })
       if (error) {
         supabase.storage.from(PIN_BUCKET).remove([path]).catch(() => {})
-        toast(error.message, true)
+        toast(/title/i.test(error.message) ? T.warnFileTitleOff : error.message, true)
         continue
       }
       added += 1
@@ -464,6 +467,19 @@ export default function Itinerary({ tripId }) {
       toast(T.tFilesAdded(added))
       await load()
     }
+  }
+
+  async function renameFile(file, title) {
+    const next = (title || '').trim().slice(0, TITLE_MAX) || null
+    if (next === (file.title || null)) return true
+    const { error } = await supabase.from('pin_files').update({ title: next }).eq('id', file.id)
+    if (error) {
+      toast(/title/i.test(error.message) ? T.warnFileTitleOff : error.message, true)
+      return false
+    }
+    toast(T.tFileRenamed)
+    await load()
+    return true
   }
 
   async function deleteFile(file) {
@@ -480,9 +496,10 @@ export default function Itinerary({ tripId }) {
     return error ? null : data.signedUrl
   }, [])
 
-  function openFiles(pin) {
+  function openFiles(pin, fileId = null) {
     setPinMenuFor(null)
     if (!filesReady) return toast(T.warnFilesOff, true)
+    setFilesOpenId(fileId)
     setFilesPinId(pin.id)
   }
 
@@ -769,12 +786,23 @@ export default function Itinerary({ tripId }) {
                           {T.tourTag}
                         </span>
                       )}
-                      {(filesByPin[p.id] || []).length > 0 && (
-                        <button type="button" className="pin-files-chip" onClick={() => openFiles(p)}>
+                      {(filesByPin[p.id] || []).slice(0, FILE_CHIPS).map((f) => (
+                        <button
+                          type="button"
+                          className="pin-files-chip"
+                          key={f.id}
+                          title={fileLabel(f)}
+                          onClick={() => openFiles(p, f.id)}
+                        >
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M21 12.5 12.7 20.8a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
                           </svg>
-                          {T.pinFilesChip(filesByPin[p.id].length)}
+                          <span className="chip-name">{fileLabel(f)}</span>
+                        </button>
+                      ))}
+                      {(filesByPin[p.id] || []).length > FILE_CHIPS && (
+                        <button type="button" className="pin-files-chip more" onClick={() => openFiles(p)}>
+                          {T.pinFileMore(filesByPin[p.id].length - FILE_CHIPS)}
                         </button>
                       )}
                     </div>
@@ -886,10 +914,15 @@ export default function Itinerary({ tripId }) {
           pin={pins.find((x) => x.id === filesPinId)}
           files={filesByPin[filesPinId] || []}
           busy={filesBusy}
+          openId={filesOpenId}
           onAttach={(list) => attachFiles(pins.find((x) => x.id === filesPinId), list)}
+          onRename={renameFile}
           onDelete={deleteFile}
           getUrl={getFileUrl}
-          onClose={() => setFilesPinId(null)}
+          onClose={() => {
+            setFilesPinId(null)
+            setFilesOpenId(null)
+          }}
         />
       )}
     </div>

@@ -802,6 +802,8 @@ create table if not exists public.pin_files (
   created_at  timestamptz not null default now()
 );
 alter table public.pin_files enable row level security;
+-- the name people give the file; shown on the plan. Falls back to `name` (the original file name).
+alter table public.pin_files add column if not exists title text;
 create index if not exists pin_files_pin_idx  on public.pin_files(pin_id);
 create index if not exists pin_files_trip_idx on public.pin_files(trip_id);
 alter table public.pin_files replica identity full;
@@ -809,6 +811,7 @@ alter table public.pin_files replica identity full;
 drop policy if exists "pin_files_read"   on public.pin_files;
 drop policy if exists "pin_files_insert" on public.pin_files;
 drop policy if exists "pin_files_delete" on public.pin_files;
+drop policy if exists "pin_files_update" on public.pin_files;
 create policy "pin_files_read" on public.pin_files for select using (public.is_trip_member(trip_id));
 create policy "pin_files_insert" on public.pin_files for insert
   with check (
@@ -816,6 +819,8 @@ create policy "pin_files_insert" on public.pin_files for insert
     and exists (select 1 from public.trip_pins p where p.id = pin_id and p.trip_id = pin_files.trip_id)
   );
 create policy "pin_files_delete" on public.pin_files for delete using (public.is_trip_member(trip_id));
+create policy "pin_files_update" on public.pin_files for update
+  using (public.is_trip_member(trip_id)) with check (public.is_trip_member(trip_id));
 
 -- private bucket, first folder = trip id, trip members only (10 MB per file).
 -- Wrapped so a storage-schema difference can never abort the rest of this script.
