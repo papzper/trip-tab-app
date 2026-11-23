@@ -18,7 +18,7 @@ export default function Modal({ onClose, size, children }) {
 
   return (
     <div className="modal-backdrop">
-      <div className={size === 'sm' ? 'modal-panel modal-sm' : size === 'lg' ? 'modal-panel modal-lg' : 'modal-panel'} role="dialog" aria-modal="true">
+      <div className={size === 'sm' ? 'modal-panel modal-sm' : size === 'lg' ? 'modal-panel modal-lg' : size === 'view' ? 'modal-panel modal-lg modal-view' : 'modal-panel'} role="dialog" aria-modal="true">
         <button type="button" className="modal-close" title={T.cancel} onClick={onClose}>
           ✕
         </button>

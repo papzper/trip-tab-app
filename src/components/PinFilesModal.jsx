@@ -2,6 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { TITLE_MAX, canPreview, defaultTitle, fileLabel, fmtBytes, isImage, isPdf } from '../lib/pinFiles'
 import Modal from './Modal.jsx'
+import PdfPages from './PdfPages.jsx'
+
+// phones: a PDF is drawn page by page at screen width instead of in a small embedded window
+const NARROW = '(max-width: 640px)'
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(NARROW).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW)
+    const on = () => setNarrow(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return narrow
+}
 
 function FileGlyph({ mime }) {
   return (
@@ -29,6 +43,7 @@ export default function PinFilesModal({ pin, files, busy, openId, onAttach, onRe
   const [urls, setUrls] = useState({}) // file id -> signed url (thumbnails and viewer)
   const [loadFail, setLoadFail] = useState(false)
   const inputRef = useRef(null)
+  const narrow = useNarrow()
 
   // signed links for the image thumbnails and for whatever is being viewed
   useEffect(() => {
@@ -82,8 +97,8 @@ export default function PinFilesModal({ pin, files, busy, openId, onAttach, onRe
   const url = viewing ? urls[viewing.id] : null
 
   return (
-    <Modal onClose={onClose} size={viewing ? 'lg' : 'sm'}>
-      <div className="add-card files-card">
+    <Modal onClose={onClose} size={viewing ? 'view' : 'sm'}>
+      <div className={'add-card files-card' + (viewing ? ' is-viewing' : '')}>
         <h3>{T.pinFilesTitle(pin.name)}</h3>
 
         {staged ? (
@@ -130,13 +145,15 @@ export default function PinFilesModal({ pin, files, busy, openId, onAttach, onRe
                 </a>
               )}
             </div>
-            <div className="file-stage">
+            <div className={'file-stage' + (isPdf(viewing.mime) && narrow ? ' is-pdf' : '')}>
               {loadFail ? (
                 <div className="file-msg">{T.pinFileLoadFail}</div>
               ) : !url ? (
                 <div className="file-msg">{T.pinFileLoading}</div>
               ) : isImage(viewing.mime) ? (
                 <img src={url} alt={fileLabel(viewing)} />
+              ) : isPdf(viewing.mime) && narrow ? (
+                <PdfPages url={url} />
               ) : canPreview(viewing.mime) ? (
                 <iframe src={url} title={fileLabel(viewing)} />
               ) : (
