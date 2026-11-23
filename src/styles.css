@@ -3020,7 +3020,7 @@ button.chip.friend:focus-visible {
   .files-card.is-viewing h3 {
     font-size: var(--text-sm);
     padding-left: var(--space-xs);
-    margin-bottom: 0;
+    margin-bottom: var(--space-md);
   }
 
   .files-card.is-viewing .file-view {
