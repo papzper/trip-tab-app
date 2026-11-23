@@ -542,6 +542,8 @@ create table if not exists public.trip_pins (
 alter table public.trip_pins enable row level security;
 alter table public.trip_pins replica identity full;
 alter table public.trip_pins add column if not exists category text;
+-- a stop that belongs to a tour the group has already bought (marked by hand on the itinerary)
+alter table public.trip_pins add column if not exists is_tour boolean not null default false;
 alter table public.trip_pins drop constraint if exists trip_pins_category_check;
 alter table public.trip_pins add constraint trip_pins_category_check
   check (category is null or category in ('sight', 'stay', 'transport'));

@@ -24,6 +24,13 @@ function CatIcon({ children }) {
     </svg>
   )
 }
+function TourIcon() {
+  return (
+    <svg className="tour-ic" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" />
+    </svg>
+  )
+}
 const SightIcon = () => (
   <CatIcon>
     <path d="M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10z" />
@@ -133,7 +140,7 @@ export default function Itinerary({ tripId }) {
   }, [pins])
 
   const addPin = useCallback(
-    async (dayId, name, lat, lng, note, category) => {
+    async (dayId, name, lat, lng, note, category, isTour) => {
       const dayPins = pinsByDay[dayId] || []
       const nextOrder = dayPins.length ? dayPins[dayPins.length - 1].sort_order + 1 : 0
       const { data: userRes } = await supabase.auth.getUser()
@@ -146,6 +153,7 @@ export default function Itinerary({ tripId }) {
         lng,
         sort_order: nextOrder,
         category: category || null,
+        ...(isTour ? { is_tour: true } : {}),
         created_by: userRes?.user?.id || null
       })
       if (error) {
@@ -328,13 +336,13 @@ export default function Itinerary({ tripId }) {
         const marker = new google.maps.Marker({
           position: { lat: p.lat, lng: p.lng },
           map,
-          icon: pinIcon(color, i + 1),
+          icon: pinIcon(color, i + 1, { tour: !!p.is_tour }),
           title: p.name
         })
         marker.addListener('click', () => {
           if (!infoWindowRef.current) infoWindowRef.current = new google.maps.InfoWindow()
           infoWindowRef.current.setContent(
-            `<strong>${escapeHtml(p.name)}</strong>${p.note ? '<br>' + escapeHtml(p.note) : ''}`
+            `<strong>${escapeHtml(p.name)}</strong>${p.is_tour ? '<br>★ ' + escapeHtml(T.tourInfo) : ''}${p.note ? '<br>' + escapeHtml(p.note) : ''}`
           )
           infoWindowRef.current.open({ map, anchor: marker })
         })
@@ -497,7 +505,17 @@ export default function Itinerary({ tripId }) {
   }
 
   async function duplicatePin(pin) {
-    await addPin(pin.day_id, pin.name, pin.lat, pin.lng, pin.note, pin.category)
+    await addPin(pin.day_id, pin.name, pin.lat, pin.lng, pin.note, pin.category, pin.is_tour)
+  }
+
+  async function setPinTour(pin, isTour) {
+    const { error } = await supabase.from('trip_pins').update({ is_tour: isTour }).eq('id', pin.id)
+    if (error) {
+      // the column is added by schema.sql; say so instead of showing a raw database error
+      toast(/is_tour|schema cache/i.test(error.message) ? T.warnTourOff : error.message, true)
+      return
+    }
+    toast(isTour ? T.tTourMarked : T.tTourUnmarked)
   }
 
   async function setPinCategory(pin, category) {
@@ -560,6 +578,11 @@ export default function Itinerary({ tripId }) {
                   <span className="date">{fmtDate(d.day_date)}</span>
                   {d.label && <span className="label">{d.label}</span>}
                 </span>
+                {(pinsByDay[d.id] || []).some((x) => x.is_tour) && (
+                  <span className="tour-mark" title={T.tourTagTitle}>
+                    <TourIcon />
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -672,10 +695,16 @@ export default function Itinerary({ tripId }) {
         <div className="itin-side">
           <div className="search-box" ref={searchBoxRef} />
 
+          {activeDayPins.some((x) => x.is_tour) && (
+            <div className="tour-summary">
+              <TourIcon />
+              {T.tourCount(activeDayPins.filter((x) => x.is_tour).length)}
+            </div>
+          )}
           <div className="pin-list">
             {activeDayPins.length === 0 && <div className="note-empty">{T.noPinsForDay}</div>}
             {activeDayPins.map((p, i) => (
-              <div className="pin-row" key={p.id} style={{ '--c': colorOfDay(p.day_id) }}>
+              <div className={'pin-row' + (p.is_tour ? ' is-tour' : '')} key={p.id} style={{ '--c': colorOfDay(p.day_id) }}>
                 <span className="pin-num">{i + 1}</span>
                 <span className="pin-cat-wrap">
                   <button
@@ -732,13 +761,23 @@ export default function Itinerary({ tripId }) {
                     <span className="pin-name">{p.name}</span>
                     {p.note && <span className="pin-note">{p.note}</span>}
                   </button>
-                  {(filesByPin[p.id] || []).length > 0 && (
-                    <button type="button" className="pin-files-chip" onClick={() => openFiles(p)}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M21 12.5 12.7 20.8a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
-                      </svg>
-                      {T.pinFilesChip(filesByPin[p.id].length)}
-                    </button>
+                  {(p.is_tour || (filesByPin[p.id] || []).length > 0) && (
+                    <div className="pin-tags">
+                      {p.is_tour && (
+                        <span className="tour-tag" title={T.tourTagTitle}>
+                          <TourIcon />
+                          {T.tourTag}
+                        </span>
+                      )}
+                      {(filesByPin[p.id] || []).length > 0 && (
+                        <button type="button" className="pin-files-chip" onClick={() => openFiles(p)}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M21 12.5 12.7 20.8a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
+                          </svg>
+                          {T.pinFilesChip(filesByPin[p.id].length)}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <div className="pin-act">
@@ -779,6 +818,18 @@ export default function Itinerary({ tripId }) {
                             }}
                           >
                             ✎ {T.renamePin}
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitemcheckbox"
+                            aria-checked={!!p.is_tour}
+                            className="pin-menu-item"
+                            onClick={() => {
+                              setPinMenuFor(null)
+                              setPinTour(p, !p.is_tour)
+                            }}
+                          >
+                            {p.is_tour ? T.tourUnmark : T.tourMark}
                           </button>
                           <button
                             type="button"

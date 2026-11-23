@@ -2814,3 +2814,53 @@ button.chip.friend:focus-visible {
   -webkit-mask-image: linear-gradient(to right, transparent 0, var(--color-ink) var(--fade-l), var(--color-ink) calc(100% - var(--fade-r)), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, var(--color-ink) var(--fade-l), var(--color-ink) calc(100% - var(--fade-r)), transparent 100%);
 }
+
+/* ---------- stops that belong to a tour already bought ---------- */
+.pin-row.is-tour {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+  background: color-mix(in oklab, var(--accent) 7%, var(--surface));
+}
+.pin-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
+}
+.pin-tags .pin-files-chip {
+  margin-top: 0;
+}
+.tour-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: var(--radius-tag);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.tour-ic {
+  flex: none;
+  color: var(--accent);
+}
+.tour-tag .tour-ic {
+  color: var(--ink);
+}
+.tour-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.tour-summary .tour-ic {
+  color: var(--ink);
+}
+.tour-mark {
+  display: inline-flex;
+  align-items: center;
+}
