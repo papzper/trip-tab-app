@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth, signOut } from '../auth.jsx'
@@ -45,6 +45,12 @@ export default function Home() {
     return trips[0]?.id || null
   }, [requestedId, trips])
 
+  // the trip on screen right now; a load that finishes for any other trip is stale
+  // (e.g. a realtime "refresh" for a trip that was just deleted) and must not
+  // overwrite what is shown
+  const selectedRef = useRef(null)
+  selectedRef.current = selectedId
+
   useEffect(() => {
     if (selectedId && typeof localStorage !== 'undefined') localStorage.setItem(SEL_KEY, selectedId)
   }, [selectedId])
@@ -54,6 +60,7 @@ export default function Home() {
       setDetail(null)
       return
     }
+    if (id !== selectedRef.current) return
     setDetailLoading(true)
     const expenseQuery = (cols) =>
       supabase.from('expenses').select(cols).eq('trip_id', id).order('spent_on', { ascending: true })
@@ -66,6 +73,7 @@ export default function Home() {
     let expensesRes = withPayments
     const paymentsReady = !withPayments.error
     if (!paymentsReady) expensesRes = await expenseQuery('*, shares:expense_shares(*)')
+    if (id !== selectedRef.current) return
     setDetailLoading(false)
     if (tripRes.error || !tripRes.data) {
       setDetail(null)
