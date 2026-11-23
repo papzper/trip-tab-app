@@ -73,6 +73,8 @@ export default function Itinerary({ tripId }) {
   const [newDate, setNewDate] = useState(todayISO())
   const [newLabel, setNewLabel] = useState('')
   const [editingDayId, setEditingDayId] = useState(null)
+  const [dayFormOpen, setDayFormOpen] = useState(false)
+  const [dayMenuFor, setDayMenuFor] = useState(null)
   const [pinMenuFor, setPinMenuFor] = useState(null)
   const [categoryPickerFor, setCategoryPickerFor] = useState(null)
 
@@ -333,12 +335,15 @@ export default function Itinerary({ tripId }) {
 
   // ---- day actions --------------------------------------------------------
   function startEditDay(day) {
+    setDayMenuFor(null)
+    setDayFormOpen(true)
     setEditingDayId(day.id)
     setNewDate(day.day_date)
     setNewLabel(day.label || '')
   }
 
   function cancelEditDay() {
+    setDayFormOpen(false)
     setEditingDayId(null)
     setNewLabel('')
     setNewDate(todayISO())
@@ -372,6 +377,7 @@ export default function Itinerary({ tripId }) {
       return
     }
     setNewLabel('')
+    setDayFormOpen(false)
     setActiveDayId(data.id)
     toast(T.tDayAdded)
   }
@@ -513,72 +519,112 @@ export default function Itinerary({ tripId }) {
 
   return (
     <div className={ready ? 'itin' : 'itin is-loading'}>
-      <p className="plan-intro">{T.planIntro}</p>
-
       <div className="itin-days">
-        <div className="day-chips">
-          {days.map((d) => (
-            <button
-              key={d.id}
-              className={'day-chip' + (d.id === editingDayId ? ' is-editing' : '')}
-              style={{ '--c': colorOfDay(d.id) }}
-              aria-current={d.id === activeDayId}
-              onClick={() => setActiveDayId(d.id)}
-            >
-              <span className="dot" />
-              <span className="day-chip-text">
-                <span className="date">{fmtDate(d.day_date)}</span>
-                {d.label && <span className="label">{d.label}</span>}
-              </span>
-              <span
-                className="day-edit"
-                role="button"
-                title={T.editDay}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  startEditDay(d)
-                }}
+        <div className="day-row">
+          <div className="day-strip" role="tablist" aria-label={T.tabPlan}>
+            {days.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                role="tab"
+                className={'day-chip' + (d.id === editingDayId ? ' is-editing' : '')}
+                style={{ '--c': colorOfDay(d.id) }}
+                aria-selected={d.id === activeDayId}
+                onClick={() => setActiveDayId(d.id)}
               >
-                ✎
-              </span>
-              <span
-                className="day-del"
-                role="button"
-                title={T.delDay}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  deleteDay(d)
-                }}
-              >
-                ✕
-              </span>
-            </button>
-          ))}
-          {days.length === 0 && <div className="note-empty">{T.noDays}</div>}
-        </div>
-        <form className="add-day" onSubmit={submitDayForm}>
-          <input
-            className="in"
-            type="date"
-            value={newDate}
-            onChange={(e) => setNewDate(e.target.value)}
-            required
-          />
-          <input
-            className="in"
-            placeholder={T.dayLabelPh}
-            value={newLabel}
-            onChange={(e) => setNewLabel(e.target.value)}
-          />
-          <button className="btn sm" type="submit">
-            {editingDayId ? T.saveDayChanges : T.addDay}
+                <span className="dot" />
+                <span className="day-chip-text">
+                  <span className="date">{fmtDate(d.day_date)}</span>
+                  {d.label && <span className="label">{d.label}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn sm day-add"
+            aria-expanded={dayFormOpen && !editingDayId}
+            onClick={() => {
+              setEditingDayId(null)
+              setNewLabel('')
+              setNewDate(todayISO())
+              setDayFormOpen((o) => !o || !!editingDayId)
+            }}
+          >
+            + {T.addDay}
           </button>
-          {editingDayId && (
-            <button type="button" className="btn sm ghost" onClick={cancelEditDay}>
-              {T.cancel}
-            </button>
+          {activeDayId && (
+            <span className="pin-menu-wrap">
+              <button
+                type="button"
+                className="btn sm ghost"
+                title={T.pinMoreOptions}
+                aria-label={T.pinMoreOptions}
+                aria-haspopup="menu"
+                aria-expanded={dayMenuFor === activeDayId}
+                onClick={() => setDayMenuFor(dayMenuFor === activeDayId ? null : activeDayId)}
+              >
+                ⋯
+              </button>
+              {dayMenuFor === activeDayId && (
+                <>
+                  <div className="pop-backdrop" onClick={() => setDayMenuFor(null)} />
+                  <div className="pin-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="pin-menu-item"
+                      onClick={() => startEditDay(days.find((d) => d.id === activeDayId))}
+                    >
+                      {T.editDay}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="pin-menu-item danger"
+                      onClick={() => {
+                        setDayMenuFor(null)
+                        deleteDay(days.find((d) => d.id === activeDayId))
+                      }}
+                    >
+                      {T.delDay}
+                    </button>
+                  </div>
+                </>
+              )}
+            </span>
           )}
-        </form>
+        </div>
+
+        {(dayFormOpen || days.length === 0) && (
+          <form className="add-day" onSubmit={submitDayForm}>
+            <input
+              className="in"
+              type="date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              aria-label={T.editDay}
+              required
+            />
+            <input
+              className="in"
+              placeholder={T.dayLabelPh}
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
+            />
+            <div className="add-day-btns">
+              <button className="btn sm primary" type="submit">
+                {editingDayId ? T.saveDayChanges : T.addDay}
+              </button>
+              {(dayFormOpen || editingDayId) && (
+                <button type="button" className="btn sm ghost" onClick={cancelEditDay}>
+                  {T.cancel}
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+        <p className="plan-intro">{days.length === 0 ? T.noDays : T.planIntro}</p>
       </div>
 
       <div className="itin-layout">

@@ -6,6 +6,7 @@ import { useToast } from '../components/Toasts.jsx'
 import { T } from '../i18n'
 import TripView from '../components/TripView.jsx'
 import TopBar from '../components/TopBar.jsx'
+import TripSwitcher from '../components/TripSwitcher.jsx'
 import Modal from '../components/Modal.jsx'
 import { compressImage } from '../lib/payments'
 
@@ -355,29 +356,14 @@ export default function Home() {
 
   const ownerView = !!detail && detail.trip.owner_id === user.id
 
-  const tripBar = (
-    <div className="tripbar">
-      <div className="tripbar-list" role="tablist" aria-label={T.trips}>
-        {trips.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            className="trip-chip"
-            aria-selected={t.id === selectedId}
-            onClick={() => select(t.id)}
-          >
-            <span className="t-name">{t.name}</span>
-            <span className="t-meta">
-              <span>{t.owner_id === user.id ? 'เจ้าของ' : 'เพื่อน'}</span>
-              <span>{t.currency}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-      <button className="btn sm tripbar-new" onClick={() => setShowNewTrip(true)}>
-        + {T.newTripBtn}
-      </button>
-    </div>
+  const tripSwitcher = (
+    <TripSwitcher
+      trips={trips}
+      selectedId={selectedId}
+      userId={user.id}
+      onSelect={select}
+      onNew={() => setShowNewTrip(true)}
+    />
   )
 
   return (
@@ -393,8 +379,12 @@ export default function Home() {
       <main className="main">
         {!detail && !detailLoading && (
           <>
-            {tripBar}
             <div className="empty">{tripsLoaded && trips.length === 0 ? T.noTripOwner : T.loading}</div>
+            {tripsLoaded && (
+              <button type="button" className="btn primary" onClick={() => setShowNewTrip(true)}>
+                + {T.newTripBtn}
+              </button>
+            )}
           </>
         )}
 
@@ -423,7 +413,7 @@ export default function Home() {
             onClaimMember={claimMember}
             memberEmails={memberEmails}
             tab={tab}
-            tripBar={tripBar}
+            tripSwitcher={tripSwitcher}
           />
         )}
       </main>

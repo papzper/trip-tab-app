@@ -39,7 +39,7 @@ export default function TripView({
   onClaimMember,
   memberEmails = {},
   tab,
-  tripBar
+  tripSwitcher
 }) {
   const [friendName, setFriendName] = useState('')
   const [editing, setEditing] = useState(null)
@@ -49,6 +49,7 @@ export default function TripView({
   const [claimPickerFor, setClaimPickerFor] = useState(null)
   const [balMenuFor, setBalMenuFor] = useState(null)
   const [showAddFriend, setShowAddFriend] = useState(false)
+  const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
 
@@ -59,6 +60,7 @@ export default function TripView({
     setShowAddExpense(false)
     setShowAddFriend(false)
     setPayFor(null)
+    setHeadMenuOpen(false)
     setRowOpen({})
     setClaimPickerFor(null)
     setBalMenuFor(null)
@@ -257,7 +259,7 @@ export default function TripView({
     <div className={loading ? 'trip-body is-loading' : 'trip-body'}>
       <div className="trip-head">
         <div className="titles">
-          <h2>{trip.name}</h2>
+          <h2>{tripSwitcher || trip.name}</h2>
           <div className="sub">{T.peopleCur(otherMembers.length, cur)}</div>
         </div>
         {ownerView && (
@@ -265,17 +267,51 @@ export default function TripView({
             <button className="btn sm primary" title={T.copyTripInviteHint} onClick={() => onCopyInvite()}>
               {T.copyTripInvite}
             </button>
-            <button className="btn sm" onClick={rename}>
-              {T.rename}
-            </button>
-            <button className="btn sm danger" onClick={remove}>
-              {T.delTrip}
-            </button>
+            <span className="pin-menu-wrap">
+              <button
+                type="button"
+                className="btn sm"
+                title={T.pinMoreOptions}
+                aria-label={T.pinMoreOptions}
+                aria-haspopup="menu"
+                aria-expanded={headMenuOpen}
+                onClick={() => setHeadMenuOpen((o) => !o)}
+              >
+                ⋯
+              </button>
+              {headMenuOpen && (
+                <>
+                  <div className="pop-backdrop" onClick={() => setHeadMenuOpen(false)} />
+                  <div className="pin-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="pin-menu-item"
+                      onClick={() => {
+                        setHeadMenuOpen(false)
+                        rename()
+                      }}
+                    >
+                      {T.rename}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="pin-menu-item danger"
+                      onClick={() => {
+                        setHeadMenuOpen(false)
+                        remove()
+                      }}
+                    >
+                      {T.delTrip}
+                    </button>
+                  </div>
+                </>
+              )}
+            </span>
           </div>
         )}
       </div>
-
-      {tripBar}
 
       {tab === 'plan' && <Itinerary tripId={trip.id} />}
 
