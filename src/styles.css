@@ -3060,3 +3060,243 @@ button.chip.friend:focus-visible {
     min-height: 0;
   }
 }
+
+/* ---------- bill scanning ---------- */
+.scan-entry {
+  margin-bottom: var(--space-md);
+}
+
+.scan-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--ink);
+  text-align: left;
+}
+
+.scan-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.scan-btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.scan-btn:disabled {
+  cursor: progress;
+}
+
+.scan-btn:disabled svg {
+  animation: scan-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes scan-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-btn:disabled svg {
+    animation: none;
+  }
+}
+
+.scan-btn-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.scan-btn-text span {
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.scan-lede {
+  margin: 0 0 var(--space-md);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.scan-orig {
+  display: block;
+  margin-top: var(--space-3xs);
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.scan-rate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.scan-rate .in {
+  width: 9rem;
+}
+
+.scan-remark {
+  margin-bottom: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.scan-everyone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin-bottom: var(--space-sm);
+}
+
+.scan-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.scan-item {
+  padding: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.scan-item:first-child {
+  border-top: 0;
+}
+
+.scan-item.unassigned {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.scan-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.scan-item-name {
+  min-width: 0;
+}
+
+.scan-qty {
+  margin-left: var(--space-2xs);
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.scan-item-amt {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3xs);
+}
+
+.scan-item-amt .in {
+  width: 7.5rem;
+  text-align: right;
+}
+
+.scan-conv {
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+strong.scan-conv {
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.scan-item-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin-top: var(--space-xs);
+}
+
+.scan-all,
+.scan-who {
+  padding: var(--space-3xs) var(--space-xs);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-tag);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+}
+
+.scan-all.on {
+  background: var(--surface-2);
+  border-color: var(--ink-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.scan-who.on {
+  background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent);
+  border-color: var(--c, var(--accent));
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.scan-all:focus-visible,
+.scan-who:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.scan-drop {
+  margin-left: auto;
+}
+
+.scan-gap {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.scan-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.scan-people li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
+  border-top: 1px solid var(--line);
+}
+
+.scan-people li:first-child {
+  border-top: 0;
+}
+
+.scan-people li > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.scan-people .scan-orig {
+  display: inline;
+}

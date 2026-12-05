@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { money, todayISO, toCents } from '../lib/format'
 import { equalSplit } from '../lib/split'
 import { ITEM_ICONS, DEFAULT_ICON } from '../lib/palette'
+import { scanReceipt } from '../lib/receipt'
+import ReceiptReview from './ReceiptReview.jsx'
 
 function detectEqual(amountCents, shares) {
   if (!shares || !shares.length) return true
@@ -44,6 +46,41 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
   const [cardName, setCardName] = useState(initial?.card_name || '')
   const [note, setNote] = useState(initial?.note || '')
   const [error, setError] = useState('')
+  // bill scanning: null, 'reading', or { bill, fx } while the person checks it
+  const [scan, setScan] = useState(null)
+  const [scanError, setScanError] = useState('')
+  const scanRef = useRef(null)
+
+  async function onScanPicked(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setScanError('')
+    setScan('reading')
+    try {
+      const res = await scanReceipt(file, currency || 'THB')
+      setScan(res)
+    } catch (err) {
+      setScan(null)
+      setScanError(T.scanErr[err.code] || T.scanErr.server)
+    }
+  }
+
+  function applyScan(r) {
+    setDescription(r.description)
+    setAmount((r.amountCents / 100).toFixed(2))
+    if (r.date) setDate(r.date)
+    setIcon(r.icon)
+    setNote(r.note)
+    const ids = Object.keys(r.shares).filter((id) => r.shares[id] > 0)
+    setParts(new Set(ids))
+    const c = {}
+    ids.forEach((id) => (c[id] = (r.shares[id] / 100).toFixed(2)))
+    setCustom(c)
+    setTouched(new Set(ids))
+    setScan(null)
+    setScanError('')
+  }
 
   const amountCents = toCents(amount)
   const chosen = members.filter((m) => parts.has(m.id))
@@ -115,9 +152,41 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
     })
   }
 
+  if (scan && scan !== 'reading') {
+    return (
+      <ReceiptReview
+        bill={scan.bill}
+        fx={scan.fx}
+        members={members}
+        startWith={members.filter((m) => parts.has(m.id)).map((m) => m.id)}
+        nameOf={nameOf}
+        colorOf={colorOf}
+        currency={currency}
+        onApply={applyScan}
+        onBack={() => setScan(null)}
+      />
+    )
+  }
+
   return (
     <div className="add-card">
       <h3>{editing ? T.editItemTitle : T.addItemTitle}</h3>
+      {!editing && (
+        <div className="scan-entry">
+          <input ref={scanRef} type="file" accept="image/*" hidden onChange={onScanPicked} />
+          <button type="button" className="scan-btn" disabled={scan === 'reading'} onClick={() => scanRef.current?.click()}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 8a2 2 0 0 1 2-2h1.5l1.4-2h6.2l1.4 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+              <circle cx="12" cy="12.5" r="3.5" />
+            </svg>
+            <span className="scan-btn-text">
+              <strong>{scan === 'reading' ? T.scanReading : T.scanBtn}</strong>
+              <span>{scan === 'reading' ? T.scanReadingHint : T.scanBtnHint}</span>
+            </span>
+          </button>
+          {scanError && <div className="remainder off">{scanError}</div>}
+        </div>
+      )}
       <form onSubmit={submit}>
           {canPickPayer && !editing ? (
             <div className="who payer-pick">
