@@ -115,3 +115,61 @@ export function splitBill(items, total, rate) {
   Object.entries(weights).forEach(([id, v]) => (scaled[id] = (v / wSum) * total))
   return { billShare: scaled, cents, totalCents, gap, error: null }
 }
+
+// ---- the scan journey's editable state -------------------------------------
+// draft = { store, rate, total, items: [{ key, name, name_th, quantity, amount, who: Set }] }
+export function draftFromScan(bill, fx, startWith) {
+  const same = fx.from === fx.to
+  return {
+    store: bill.store_name_th || bill.store_name || '',
+    rate: fx.rate ? String(Number(fx.rate.toPrecision(6))) : same ? '1' : '',
+    total: String(bill.total ?? ''),
+    items: (bill.items || []).map((it, i) => ({
+      key: i,
+      name: it.name,
+      name_th: it.name_th,
+      quantity: it.quantity,
+      amount: String(it.amount),
+      who: new Set(startWith)
+    }))
+  }
+}
+
+export const num = (v) => parseFloat(String(v ?? '').replace(',', '.')) || 0
+
+export function evaluateDraft(draft, fx) {
+  const same = fx.from === fx.to
+  const rate = same ? 1 : num(draft.rate)
+  const total = num(draft.total)
+  const result = splitBill(
+    draft.items.map((it) => ({ amount: num(it.amount), who: it.who })),
+    total,
+    rate
+  )
+  let problem = null
+  if (!draft.items.length) problem = 'noItems'
+  else if (!same && !(rate > 0)) problem = 'rate'
+  else if (!(total > 0)) problem = 'total'
+  else if (result.error === 'unassigned') problem = 'unassigned'
+  else if (result.error === 'negative') problem = 'negative'
+  else if (result.error) problem = 'total'
+  const unassigned = draft.items.filter((it) => it.who.size === 0).length
+  return { same, rate, total, result, problem, unassigned }
+}
+
+// What each person had: their part of every line (bill currency, before the gap is
+// spread) and the gap share, for the confirmation screen.
+export function breakdown(draft, ev) {
+  const itemSum = draft.items.reduce((s, it) => s + num(it.amount), 0)
+  const scale = itemSum > 0 ? ev.total / itemSum : 1
+  const out = {}
+  draft.items.forEach((it) => {
+    const n = it.who.size
+    if (!n) return
+    const part = num(it.amount) / n
+    it.who.forEach((id) => {
+      ;(out[id] = out[id] || []).push({ key: it.key, label: it.name_th || it.name, part, shared: n })
+    })
+  })
+  return { lines: out, scale }
+}

@@ -3,6 +3,7 @@ import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
 import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
+import ScanBillFlow from './ScanBillFlow.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 import PaymentModal from './PaymentModal.jsx'
@@ -41,6 +42,10 @@ export default function TripView({
   const [editing, setEditing] = useState(null)
   const [view, setView] = useState('balances')
   const [showAddExpense, setShowAddExpense] = useState(false)
+  // bill-scan journey: open flag, the values it hands to the form, and its state to resume
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanPrefill, setScanPrefill] = useState(null)
+  const [scanResume, setScanResume] = useState(null)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
@@ -49,6 +54,9 @@ export default function TripView({
     setEditing(null)
     setView('balances')
     setShowAddExpense(false)
+    setScanOpen(false)
+    setScanPrefill(null)
+    setScanResume(null)
     setPayFor(null)
     setHeadMenuOpen(false)
     setRowOpen({})
@@ -183,6 +191,14 @@ export default function TripView({
   function closeExpenseModal() {
     setEditing(null)
     setShowAddExpense(false)
+    dropScan()
+  }
+  function dropScan() {
+    setScanResume((r) => {
+      if (r?.photo) URL.revokeObjectURL(r.photo)
+      return null
+    })
+    setScanPrefill(null)
   }
 
   const sortedExpenses = [...expenses].sort(
@@ -583,7 +599,17 @@ export default function TripView({
       {viewerMember && (showAddExpense || editing) && (
         <Modal onClose={closeExpenseModal}>
           <ExpenseForm
-            key={editing ? editing.id : 'new'}
+            key={editing ? editing.id : scanPrefill ? 'scan' : 'new'}
+            prefill={editing ? null : scanPrefill}
+            onEditScan={
+              scanPrefill
+                ? () => {
+                    setShowAddExpense(false)
+                    setScanPrefill(null)
+                    setScanOpen(true)
+                  }
+                : null
+            }
             members={members}
             userId={userId}
             currency={cur}
@@ -621,10 +647,55 @@ export default function TripView({
         </Modal>
       )}
 
+      {viewerMember && scanOpen && (
+        <Modal
+          onClose={() => {
+            setScanOpen(false)
+            dropScan()
+          }}
+        >
+          <ScanBillFlow
+            key={scanResume ? 'resume' : 'fresh'}
+            members={members}
+            nameOf={nameOf}
+            colorOf={colorOf}
+            currency={cur}
+            resume={scanResume}
+            onDone={(payload, state) => {
+              setScanResume(state)
+              setScanPrefill(payload)
+              setScanOpen(false)
+              setShowAddExpense(true)
+            }}
+            onManual={() => {
+              setScanOpen(false)
+              dropScan()
+              setShowAddExpense(true)
+            }}
+          />
+        </Modal>
+      )}
+
       {viewerMember && (
-        <button type="button" className="fab" title={T.addItemTitle} onClick={() => setShowAddExpense(true)}>
-          +
-        </button>
+        <div className="fab-stack">
+          <button
+            type="button"
+            className="fab-scan"
+            onClick={() => {
+              dropScan()
+              setScanOpen(true)
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 8a2 2 0 0 1 2-2h1.5l1.4-2h6.2l1.4 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+              <circle cx="12" cy="12.5" r="3.5" />
+            </svg>
+            {T.scanFab}
+          </button>
+          <button type="button" className="fab" title={T.addItemTitle} onClick={() => setShowAddExpense(true)}>
+            +
+          </button>
+        </div>
       )}
         </>
       )}
