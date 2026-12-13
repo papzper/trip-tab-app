@@ -11,6 +11,7 @@ import PayoutPanel from './PayoutPanel.jsx'
 import MembersPanel from './MembersPanel.jsx'
 import { paidOf, remainingOf, paidRatio } from '../lib/payments'
 import { payoutGroups, cardNames } from '../lib/payout'
+import { tidyCard } from '../lib/cards'
 
 import { initialOf } from '../lib/people'
 
@@ -511,7 +512,7 @@ export default function TripView({
                     {[
                       payerLabel,
                       otherShares.length ? T.splitWith(otherShares.length) : T.justYou,
-                      e.pay_method === 'cash' ? T.payCash : e.pay_method === 'card' ? e.card_name || T.payCard : null
+                      e.pay_method === 'cash' ? T.payCash : e.pay_method === 'card' ? tidyCard(e.card_name) || T.payCard : null
                     ]
                       .filter(Boolean)
                       .join(', ')}

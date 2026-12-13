@@ -4,7 +4,13 @@ import { supabase } from '../supabaseClient'
 export const CARD_NAME_MAX = 40
 export const CARDS_MAX = 20
 
-export const tidyCard = (s) => (s || '').trim().replace(/\s+/g, ' ')
+// one card that was written down under two names: lower-case spelling -> the name to use
+const SAME_CARD = { central: 'Central Card' }
+
+export const tidyCard = (s) => {
+  const name = (s || '').trim().replace(/\s+/g, ' ')
+  return SAME_CARD[name.toLowerCase()] || name
+}
 // names that differ only in case or spacing are the same card
 export const cardKey = (s) => tidyCard(s).toLowerCase()
 export const hasCard = (list, name) => list.some((c) => cardKey(c) === cardKey(name))
@@ -38,7 +44,7 @@ export function useMyCards(userId) {
     const { data, error } = await supabase.auth.getUser()
     if (error) throw error
     const saved = data.user?.user_metadata?.cards
-    return Array.isArray(saved) ? saved : uniq((await myCardExpenses(userId)).map((e) => e.card_name))
+    return uniq(Array.isArray(saved) ? saved : (await myCardExpenses(userId)).map((e) => e.card_name))
   }, [userId])
 
   useEffect(() => {
