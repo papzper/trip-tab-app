@@ -102,6 +102,9 @@ alter table public.expenses     add column if not exists icon  text;
 alter table public.expenses     add column if not exists pay_method text;   -- 'cash' | 'card'
 alter table public.expenses     add column if not exists card_name  text;   -- which credit card (free text)
 alter table public.expenses     add column if not exists note       text;
+-- how much of a card expense the payer has already settled with the card company
+alter table public.expenses     add column if not exists card_paid_cents integer not null default 0;
+alter table public.expenses     add column if not exists card_paid_at    timestamptz;
 do $$ begin
   alter table public.expenses add constraint expenses_pay_method_check
     check (pay_method is null or pay_method in ('cash','card'));
@@ -356,6 +359,24 @@ begin
 end;
 $$;
 
+-- "I have paid this card": mark a set of card expenses as settled with the card company
+-- (or undo it). All or nothing; runs as the caller, so expenses_update decides who may.
+create or replace function public.set_card_paid(p_expenses uuid[], p_paid boolean)
+returns void language plpgsql security invoker set search_path = public as $$
+declare
+  n integer;
+begin
+  update public.expenses
+  set card_paid_cents = case when p_paid then amount_cents else 0 end,
+      card_paid_at    = case when p_paid then now() else null end
+  where id = any(p_expenses) and pay_method = 'card';
+  get diagnostics n = row_count;
+  if n <> (select count(distinct x) from unnest(p_expenses) x) then
+    raise exception 'some items could not be updated';
+  end if;
+end;
+$$;
+
 -- mark a single share paid / unpaid.  Allowed for: the participant themselves,
 -- the member who paid the expense (they're being paid back), or the trip owner.
 create or replace function public.set_share_paid(p_share_id uuid, p_paid boolean)
@@ -504,6 +525,8 @@ grant execute on function public.create_trip(text, text)                        
 grant execute on function public.add_expense(uuid, text, integer, date, jsonb, uuid)  to authenticated;
 grant execute on function public.update_expense(uuid, text, integer, date, jsonb)     to authenticated;
 grant execute on function public.set_share_paid(uuid, boolean)                        to authenticated;
+revoke execute on function public.set_card_paid(uuid[], boolean) from public, anon;
+grant execute on function public.set_card_paid(uuid[], boolean)                       to authenticated;
 grant execute on function public.claim_member(uuid, uuid)                             to authenticated;
 grant execute on function public.trip_member_emails(uuid)                             to authenticated;
 grant execute on function public.redeem_invite(uuid)                                  to authenticated;

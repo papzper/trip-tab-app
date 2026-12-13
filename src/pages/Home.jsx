@@ -235,6 +235,18 @@ export default function Home() {
     toast(T.tItemUpdated)
   }
 
+  // "paid this card" (or undo) for a set of the viewer's own card expenses
+  async function setCardPaid(ids, paid) {
+    const { error } = await supabase.rpc('set_card_paid', { p_expenses: ids, p_paid: paid })
+    if (error) {
+      // PGRST202: the function isn't in the database yet (schema.sql not re-run)
+      if (error.code === 'PGRST202') return toast(T.warnCardPaidOff, true)
+      return fail(error)
+    }
+    await loadDetail(selectedId)
+    toast(paid ? T.tCardPaid : T.tCardUnpaid)
+  }
+
   async function setMemberColor(memberId, color) {
     const { error } = await supabase.from('trip_members').update({ color }).eq('id', memberId)
     if (error) return fail(error)
@@ -411,6 +423,7 @@ export default function Home() {
             onAddExpense={addExpense}
             onUpdateExpense={updateExpense}
             onDeleteExpense={deleteExpense}
+            onCardPaid={setCardPaid}
             onRecordPayments={recordPayments}
             onDeletePayment={deletePayment}
             onChangeSlip={changePaymentSlip}

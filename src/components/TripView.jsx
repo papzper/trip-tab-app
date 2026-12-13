@@ -28,6 +28,7 @@ export default function TripView({
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
+  onCardPaid,
   onRecordPayments,
   onDeletePayment,
   onChangeSlip,
@@ -588,7 +589,7 @@ export default function TripView({
       {/* which card to pay, how much to keep as cash */}
       {view === 'payout' && viewerMember && (
         <section className="block">
-          <PayoutPanel groups={payoutGroups(sortedExpenses, viewerId)} currency={cur} onEdit={setEditing} />
+          <PayoutPanel groups={payoutGroups(sortedExpenses, viewerId)} currency={cur} onEdit={setEditing} onCardPaid={onCardPaid} />
         </section>
       )}
 

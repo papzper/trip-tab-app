@@ -3862,3 +3862,14 @@ strong.scan-conv {
 .po-list + .po-hint {
   padding-bottom: var(--space-2xl);
 }
+
+.po-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.po-amt .po-done {
+  font-weight: 600;
+  color: var(--good);
+}
