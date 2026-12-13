@@ -217,6 +217,11 @@ begin
      and not public.is_trip_owner(old.trip_id) then
     raise exception 'only the trip owner can change who paid';
   end if;
+  -- the total may only change together with its shares, i.e. through update_expense()
+  if new.amount_cents is distinct from old.amount_cents
+     and coalesce(current_setting('trip_tab.amount_via_rpc', true), '') <> 'on' then
+    raise exception 'change the amount with update_expense so the shares still add up';
+  end if;
   return new;
 end;
 $$;
@@ -298,6 +303,13 @@ begin
   select coalesce(sum((x->>'amount_cents')::int), 0) into v_sum
   from jsonb_array_elements(p_shares) x;
   if v_sum <> p_amount then raise exception 'shares (%) must add up to the total (%)', v_sum, p_amount; end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_shares) x
+    where not exists (select 1 from public.trip_members m
+                      where m.id = (x->>'member_id')::uuid and m.trip_id = p_trip)
+  ) then
+    raise exception 'every share must belong to someone in this trip';
+  end if;
 
   insert into public.expenses (trip_id, description, amount_cents, spent_on, paid_by_member_id)
   values (p_trip, coalesce(nullif(trim(p_description), ''), 'รายการ'), p_amount,
@@ -332,7 +344,16 @@ begin
   select coalesce(sum((x->>'amount_cents')::int), 0) into v_sum
   from jsonb_array_elements(p_shares) x;
   if v_sum <> p_amount then raise exception 'shares (%) must add up to the total (%)', v_sum, p_amount; end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_shares) x
+    where not exists (select 1 from public.trip_members m
+                      where m.id = (x->>'member_id')::uuid and m.trip_id = v_trip)
+  ) then
+    raise exception 'every share must belong to someone in this trip';
+  end if;
 
+  -- tell expenses_guard this amount change comes with matching shares
+  perform set_config('trip_tab.amount_via_rpc', 'on', true);
   update public.expenses
   set description = coalesce(nullif(trim(p_description), ''), 'รายการ'),
       amount_cents = p_amount,
@@ -776,8 +797,12 @@ grant execute on function public.set_payment_slip(uuid, text)       to authentic
 -- Wrapped so a storage-schema difference can never abort the rest of this script.
 do $$
 begin
-  insert into storage.buckets (id, name, public) values ('slips', 'slips', false)
-  on conflict (id) do nothing;
+  -- images only (no SVG, which can carry scripts), at most 10 MB each
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('slips', 'slips', false, 10485760,
+          array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/avif'])
+  on conflict (id) do update
+    set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
   create or replace function public.slip_trip_ok(object_name text)
   returns boolean language plpgsql stable security definer set search_path = public as $f$
@@ -874,6 +899,45 @@ begin
 exception when others then
   raise notice 'could not set up the pin-files bucket automatically (%). Create a private bucket named "pin-files" in Storage and add read/insert/delete policies for authenticated users.', sqlerrm;
 end $$;
+
+
+-- ----------------------------------------------------------------------------
+--  receipt_scan_usage  (daily cap on AI bill scans, so the Claude bill stays bounded)
+--  Only claim_receipt_scan() touches this table: RLS is on and there are no policies.
+-- ----------------------------------------------------------------------------
+create table if not exists public.receipt_scan_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day     date not null,
+  scans   integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.receipt_scan_usage enable row level security;
+
+-- Called by api/scan-receipt.js (as the signed-in user) before each scan.
+-- Raises 'not_member' unless the caller is in the trip, and 'scan_limit' once
+-- they have used today's scans (days are counted in Bangkok time).
+-- Returns how many scans are left today.
+create or replace function public.claim_receipt_scan(p_trip uuid)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  v_limit constant integer := 30;
+  v_used integer;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if not public.is_trip_member(p_trip) then raise exception 'not_member'; end if;
+
+  insert into public.receipt_scan_usage as u (user_id, day, scans)
+  values (auth.uid(), (now() at time zone 'Asia/Bangkok')::date, 1)
+  on conflict (user_id, day) do update set scans = u.scans + 1
+  returning scans into v_used;
+
+  -- raising rolls the increment back, so the count stops at the limit
+  if v_used > v_limit then raise exception 'scan_limit'; end if;
+  return v_limit - v_used;
+end;
+$$;
+revoke execute on function public.claim_receipt_scan(uuid) from public, anon;
+grant  execute on function public.claim_receipt_scan(uuid) to authenticated;
 
 
 -- ============================================================================

@@ -57,7 +57,7 @@ function Stepper({ step }) {
 // The dedicated "photograph a bill" journey:
 //   1 shoot -> (reading) -> 2 who had what -> 3 confirm amounts -> the usual expense form.
 // resume: the state handed back with onDone, to come back and edit from step 2.
-export default function ScanBillFlow({ members, nameOf, colorOf, currency, resume, onDone, onManual }) {
+export default function ScanBillFlow({ tripId, members, nameOf, colorOf, currency, resume, onDone, onManual }) {
   const [step, setStep] = useState(resume ? 'assign' : 'shoot')
   const [photo, setPhoto] = useState(resume?.photo || null) // object URL of the bill photo
   const [scan, setScan] = useState(resume?.scan || null) // { bill, fx }
@@ -87,7 +87,7 @@ export default function ScanBillFlow({ members, nameOf, colorOf, currency, resum
     setStep('reading')
     const run = ++runRef.current
     try {
-      const res = await scanReceipt(file, currency || 'THB')
+      const res = await scanReceipt(file, currency || 'THB', tripId)
       if (run !== runRef.current) return
       setScan(res)
       setDraft(draftFromScan(res.bill, res.fx, members.map((m) => m.id)))
