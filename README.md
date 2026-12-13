@@ -1,153 +1,61 @@
 # ทริปแท็บ · Trip Tab
 
-A small web app for tracking money you front for friends on trips, and who has
-paid you back. All on-screen text is Thai. It's a React (Vite) single-page app
-backed by [Supabase](https://supabase.com) for accounts + database.
+> Split trip expenses with friends without the spreadsheet. Snap the bill, let AI split it, and see who still owes you, all next to your day-by-day travel plan.
 
-## How access works
+<!-- Add the live demo link here once a demo account is ready: **🔗 Live demo:** https://… -->
 
-| Action | Who can do it |
+Built end to end by a product manager with [Claude](https://claude.ai) as coding partner
+
+<!-- Add 3–4 screenshots or a GIF: balance ledger · scan-a-bill flow · itinerary map · card payouts -->
+
+---
+
+## 📌 The problem
+
+On group trips, one person usually pays for everything (hotel, tours, dinners on their credit card) and chases friends for the money afterwards. In practice, that means:
+
+- A messy chat thread of photos, totals and "did you pay me yet?"
+- Splitting a long bill item by item, sometimes in a foreign currency
+- Losing track of partial transfers, bank slips and which card to pay off
+- The trip plan living in a different app from the money
+
+## 👥 Who it's for
+
+- **The organizer** who fronts the money and needs to know who owes what
+- **Friends** who just want to see their share, pay it, and tick it off
+
+## 💡 What it does
+
+| Feature | How it works |
 | --- | --- |
-| Create / rename / delete a trip, add / remove friends, add / edit / delete items | The **trip owner** (whoever created that trip) |
-| Mark a payment line paid / unpaid | The **owner**, or the **friend that line belongs to** — nobody else |
+| 🧾 **Scan a bill with AI** | Snap a receipt. Claude reads the shop, line items and total, converts the currency, and lets you assign each item (or part of one) to friends, with discounts spread fairly |
+| 📒 **Balance ledger** | One row per friend: what they owe, what's paid, and the items behind the number |
+| 💸 **Partial payments & slips** | Friends can pay in instalments and attach bank-slip images |
+| 💳 **Card payouts** | See which credit card to pay, how much, and how much to keep as cash |
+| 🗺 **Itinerary map** | Plan each day on Google Maps, attach tickets and PDFs to places, mark stops that belong to a tour |
+| 🔗 **Invite link** | Friends join with one link and sign in with Google or an email magic link |
 
-Everyone signs in (Google or an emailed magic link). A friend joins a trip by
-opening an **invite link** the owner copies for them. These rules are enforced by
-the database (Postgres row-level security + a couple of `security definer`
-functions in `supabase/schema.sql`), not just the UI.
+## 🧭 Key product decisions
 
----
+- **Trust is enforced by the database, not the UI.** Only the owner edits a trip, and only a friend (or the owner) can mark that friend's share as paid. Postgres row-level security enforces this.
+- **Bill scanning is its own journey** (shoot → who had what → confirm amounts → expense), not a field on a form, because that's how people actually split a dinner bill.
+- **A ledger, not a dashboard of cards.** The question users ask is "who still owes me?", so the main screen answers that.
+- **Friends exist before they sign up.** The organizer can add friends as placeholders and link them to real accounts later, so the trip can start before everyone joins.
 
-## 1. Prerequisites
+## 📈 Outcome
 
-- **Node.js 18+** — check with `node -v`. If you don't have it: `brew install node`
-  (macOS) or grab it from <https://nodejs.org>.
-- A free **Supabase** account — <https://supabase.com>.
+<!-- Replace with your real numbers -->
+- Used on **[X] real trips** with **[Y] friends**, tracking **[Z] THB** in shared expenses
+- Shipped **65 iterations** in about 3 months (Sep–Dec 2026)
 
-## 2. Create the Supabase project
+## 🛠 Built with
 
-1. In the Supabase dashboard, **New project**. Pick a name, a strong database
-   password, and a region near you. Wait ~2 minutes for it to provision.
-2. Go to **SQL Editor** → **New query**, paste the entire contents of
-   [`supabase/schema.sql`](supabase/schema.sql), and click **Run**. You should see
-   "Success. No rows returned". (It's safe to re-run later if you change it.)
-3. Click the **Connect** button (top of the dashboard) → **App Frameworks** tab →
-   framework **React**, variant **Vite**. It shows a `.env` snippet — copy it with
-   the copy icon. You get:
-   - `VITE_SUPABASE_URL` → `https://<project-ref>.supabase.co`
-   - `VITE_SUPABASE_PUBLISHABLE_KEY` → starts `sb_publishable_...`
-     (older projects call this `VITE_SUPABASE_ANON_KEY`, starting `eyJ...` — this
-     app accepts either variable name).
+React (Vite) · Supabase (Postgres, row-level security, realtime, storage, auth) · Claude API (bill scanning) · Google Maps JavaScript & Places API · Vercel
 
-## 3. Turn on sign-in methods
-
-In the Supabase dashboard → **Authentication → Sign In / Providers**:
-
-- **Email** — enable it. (Magic links work out of the box on the free tier, with a
-  low daily email cap. For real use, add an SMTP provider under
-  *Authentication → Emails*.)
-- **Google** — toggle on, then follow Supabase's prompt to create OAuth
-  credentials in the [Google Cloud console](https://console.cloud.google.com/apis/credentials):
-  - Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
-  - Paste the Client ID + Client secret back into Supabase.
-
-In **Authentication → URL Configuration**, set:
-
-- **Site URL**: `http://localhost:5173` for now (change to your real domain after
-  deploying).
-- **Redirect URLs**: add both `http://localhost:5173/**` and, later,
-  `https://your-domain.com/**`.
-
-## 4. Turn on the itinerary map (Google Maps)
-
-The **แผนเที่ยว** (itinerary) tab pins places per day on a Google Map. It needs
-its own API key:
-
-1. In [Google Cloud Console](https://console.cloud.google.com), create/select a
-   project, then **Billing** → link a payment method (required to use the API at
-   all, but everyday personal use stays well within the **$200/month free
-   credit** — practically $0).
-2. **APIs & Services → Library** → enable **Maps JavaScript API** and
-   **Places API (New)** (not the older "Places API" — the itinerary tab's
-   search box uses the new `PlaceAutocompleteElement`, which specifically
-   needs the "(New)" one; enabling can take a couple of minutes to propagate).
-3. **APIs & Services → Credentials → Create credentials → API key.** Restrict it:
-   - **Application restrictions → HTTP referrers**: `http://localhost:5173/*`,
-     and your production domain once deployed.
-   - **API restrictions**: limit to the two APIs above (Maps JavaScript API,
-     Places API (New)).
-4. Optional but recommended: **Billing → Budgets & alerts** → set a small budget
-   alert as a tripwire.
-5. Add the key to `.env.local` as `VITE_GOOGLE_MAPS_API_KEY`.
-
-Without this key, the itinerary tab shows a setup notice instead of the map —
-the rest of the app (expenses) works fine regardless.
-
-## 5. Run it locally
-
-```bash
-cd trip-tab-app
-cp .env.example .env.local      # then edit .env.local with the values from steps 2 and 4
-npm install                     # dependencies are already vendored, but this is safe to run
-npm run dev
-```
-
-Open <http://localhost:5173>, sign in, and create your first trip.
-
-> If `npm install` / `npm run dev` fails with an **esbuild** error ("you installed
-> esbuild for another platform"), your npm blocked its install script. Fix it with
-> `npm rebuild esbuild` (or `node node_modules/esbuild/install.js`), then retry.
-
-## 6. Deploy (Vercel)
-
-1. Push this folder to a GitHub repo.
-2. In [Vercel](https://vercel.com): **New Project** → import the repo. Framework
-   preset **Vite** is detected automatically (`vercel.json` handles SPA routing).
-3. Add the environment variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
-   `VITE_GOOGLE_MAPS_API_KEY`) in the Vercel project settings.
-4. Deploy. Then go back to Supabase → **Authentication → URL Configuration** and
-   set the **Site URL** / **Redirect URLs** to your new Vercel domain — and add
-   the new domain to the Google Maps API key's HTTP referrer restrictions.
-
-Netlify works the same way — `public/_redirects` is already included for it.
+Built with AI-assisted development: every commit was pair-programmed with Claude. I set the product direction, UX and acceptance criteria, and Claude helped write and review the code.
 
 ---
 
-## Project layout
+## 🚀 Run it yourself
 
-```
-supabase/schema.sql      one-shot database setup: tables, RLS policies, RPCs
-src/
-  supabaseClient.js      reads the two env vars, creates the client
-  auth.jsx               session provider + useAuth()
-  App.jsx                routes: /login, /join/:token, /
-  pages/
-    Login.jsx            Google + email magic link
-    JoinTrip.jsx         redeems an invite token, then redirects into the trip
-    Home.jsx             data loading, realtime, and every mutation
-  components/
-    TripView.jsx         the trip screen (tiles, balances, item list)
-    ExpenseForm.jsx      add / edit an item, equal or custom split
-    Toasts.jsx           transient messages
-  i18n.js                every Thai string in one place
-  lib/                   money formatting, equal-split math
-```
-
-## Notes & limits
-
-- **Payments identify the friend by their linked account.** A friend must open
-  their invite link and sign in once; after that their chip is the only payment
-  line they can tick. Before they link, the owner can still tick it for them.
-- **Editing an item** keeps the "paid" state for friends who stay on it.
-- **Realtime**: open tabs refresh automatically on changes (and on window focus).
-- This app stores only names and amounts you enter — no card numbers, no real
-  payments. Settling up happens however you already do it (cash, PromptPay, etc.).
-
-## Partial payments & bank slips
-
-Friends can pay a share back in instalments. Each transfer is stored in `share_payments`
-(optionally with a slip image in the private `slips` Storage bucket); a share counts as
-settled once its payments cover it. Re-run `supabase/schema.sql` after pulling this change:
-it creates the table, the `record_payments` / `delete_payment` functions and the `slips`
-bucket with trip-member-only read/insert policies. Shares that were already marked paid are
-migrated to one full payment each.
+The full setup guide (Supabase, sign-in, Google Maps, Claude API key, local dev, Vercel deploy) is in [**SETUP.md**](SETUP.md).
