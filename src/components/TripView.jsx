@@ -679,6 +679,7 @@ export default function TripView({
         >
           <ScanBillFlow
             key={scanResume ? 'resume' : 'fresh'}
+            tripId={trip.id}
             members={members}
             nameOf={nameOf}
             colorOf={colorOf}

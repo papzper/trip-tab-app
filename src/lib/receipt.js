@@ -28,7 +28,7 @@ async function toJpegBase64(file, maxSide = 2000, quality = 0.85) {
 }
 
 // -> { bill, fx } or throws Error with .code (see api/scan-receipt.js)
-export async function scanReceipt(file, targetCurrency) {
+export async function scanReceipt(file, targetCurrency, tripId) {
   let image
   try {
     image = await toJpegBase64(file)
@@ -44,7 +44,7 @@ export async function scanReceipt(file, targetCurrency) {
     r = await fetch('/api/scan-receipt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || '') },
-      body: JSON.stringify({ image, mediaType: 'image/jpeg', targetCurrency })
+      body: JSON.stringify({ image, mediaType: 'image/jpeg', targetCurrency, tripId })
     })
   } catch {
     const e = new Error('network')

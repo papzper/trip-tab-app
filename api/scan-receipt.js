@@ -6,8 +6,10 @@
 //   ANTHROPIC_API_KEY             the Claude API key (server only, never VITE_-prefixed)
 //   VITE_SUPABASE_URL             already set for the app
 //   VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY) already set for the app
-// Only signed-in members of the app can call it: the request carries the user's
-// Supabase access token and it is checked before anything is sent to Claude.
+// Only signed-in members of the trip can call it: the request carries the user's
+// Supabase access token and the trip id, and before anything is sent to Claude the
+// database function claim_receipt_scan() checks membership and the daily cap
+// (see supabase/schema.sql).
 
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
@@ -15,6 +17,7 @@ import { createClient } from '@supabase/supabase-js'
 const MODEL = 'claude-opus-5-5'
 const MEDIA = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const MAX_B64 = 4_000_000 // ~3 MB of image; the page sends a downscaled JPEG well under this
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const SCHEMA = {
   type: 'object',
@@ -108,10 +111,29 @@ export default async function handler(req, res) {
   const { data: who, error: authErr } = await supa.auth.getUser(token)
   if (authErr || !who?.user) return bad(res, 401, 'auth', 'sign in first')
 
-  const { image, mediaType, targetCurrency } = req.body || {}
+  const { image, mediaType, targetCurrency, tripId } = req.body || {}
   if (typeof image !== 'string' || !image || image.length > MAX_B64) return bad(res, 400, 'image', 'image missing or too large')
   if (!MEDIA.has(mediaType)) return bad(res, 400, 'image', 'unsupported image type')
+  if (typeof tripId !== 'string' || !UUID.test(tripId)) return bad(res, 400, 'trip', 'tripId missing')
   const target = /^[A-Z]{3}$/.test(targetCurrency || '') ? targetCurrency : 'THB'
+
+  // Only members of the trip may scan, and each account has a daily cap, so a
+  // stranger who signs up can't run up the Claude bill. The check runs in the
+  // database as the caller (their own token), so it is the same rule the app uses.
+  const asUser = createClient(supaUrl, supaKey, {
+    auth: { persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } }
+  })
+  const { error: quotaErr } = await asUser.rpc('claim_receipt_scan', { p_trip: tripId })
+  if (quotaErr) {
+    const msg = quotaErr.message || ''
+    if (msg.includes('scan_limit')) return bad(res, 429, 'limit', 'daily scan limit reached')
+    if (msg.includes('not_member')) return bad(res, 403, 'trip', 'not a member of this trip')
+    if (quotaErr.code === 'PGRST202' || quotaErr.code === '42883') {
+      return bad(res, 503, 'setup', 'run supabase/schema.sql again: claim_receipt_scan is missing')
+    }
+    return bad(res, 502, 'server', 'could not check the scan quota')
+  }
 
   const client = new Anthropic()
   let response
@@ -135,7 +157,7 @@ export default async function handler(req, res) {
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) return bad(res, 429, 'busy', 'rate limited')
     if (err instanceof Anthropic.AuthenticationError) return bad(res, 503, 'no_key', 'the API key was rejected')
-    if (err instanceof Anthropic.BadRequestError) return bad(res, 400, 'claude', err.message)
+    if (err instanceof Anthropic.BadRequestError) return bad(res, 400, 'claude', 'Claude could not read this request')
     if (err instanceof Anthropic.APIError) return bad(res, 502, 'claude', `Claude API error ${err.status}`)
     return bad(res, 502, 'claude', 'could not reach Claude')
   }
