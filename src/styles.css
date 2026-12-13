@@ -3210,10 +3210,6 @@ strong.scan-conv {
   outline-offset: 2px;
 }
 
-.scan-drop {
-  margin-left: auto;
-}
-
 .scan-gap {
   display: flex;
   justify-content: space-between;
@@ -3632,8 +3628,7 @@ strong.scan-conv {
   margin-left: var(--space-2xs);
 }
 
-.scan-payer-lines li.scan-payer-gapnote {
-  font-size: var(--text-xs);
+.scan-payer-lines li.scan-payer-adj {
   color: var(--ink-soft);
 }
 
@@ -3658,4 +3653,106 @@ strong.scan-conv {
 
 .scan-payer-head[aria-expanded='true'] .scan-chev {
   transform: rotate(180deg);
+}
+
+/* a line cut into pieces, and the discount lines */
+.scan-item-tools {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.scan-pieces-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.scan-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.scan-stepper button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.scan-stepper button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.scan-stepper button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.scan-piece-each {
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.scan-pieces {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+}
+
+.scan-pieces li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  padding: var(--space-xs);
+  border-top: 1px solid var(--line);
+}
+
+.scan-pieces li.unassigned {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.scan-piece-n {
+  flex: none;
+  min-width: 3.5rem;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.scan-pieces .scan-item-who {
+  margin-top: 0;
+}
+
+.scan-discount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.scan-discount .scan-item-name {
+  flex: 1 0 100%;
+}
+
+.scan-discount-amt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.scan-discount-amt .in {
+  width: 6.5rem;
+  text-align: right;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { money } from '../lib/format'
-import { CATEGORY_ICON, breakdown, draftFromScan, evaluateDraft, num, scanReceipt } from '../lib/receipt'
+import { CATEGORY_ICON, MAX_PIECES, breakdown, countOf, draftFromScan, evaluateDraft, num, scanReceipt, setPieces } from '../lib/receipt'
 
 const NOTE_MAX = 500
 
@@ -200,41 +200,53 @@ export default function ScanBillFlow({ members, nameOf, colorOf, currency, resum
 
 function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf, currency, onBack, onNext }) {
   const [showPhoto, setShowPhoto] = useState(false)
-  const [error, setError] = useState('')
+  const [tried, setTried] = useState(false) // pressed next: show what is still missing
   const ev = useMemo(() => evaluateDraft(draft, fx), [draft, fx])
   const allIds = members.map((m) => m.id)
 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const setItems = (fn) => setDraft((d) => ({ ...d, items: fn(d.items) }))
-  function toggle(key, id) {
-    setItems((items) =>
-      items.map((it) => {
-        if (it.key !== key) return it
-        const who = new Set(it.who)
-        if (who.has(id)) who.delete(id)
-        else who.add(id)
-        return { ...it, who }
-      })
-    )
-  }
-  function setAll(key, on) {
-    setItems((items) => items.map((it) => (it.key === key ? { ...it, who: new Set(on ? allIds : []) } : it)))
+  const setItem = (key, fn) => setItems((items) => items.map((it) => (it.key === key ? fn(it) : it)))
+  const setPiece = (key, i, fn) => setItem(key, (it) => ({ ...it, pieces: it.pieces.map((who, j) => (j === i ? fn(new Set(who)) : who)) }))
+  const flip = (who, id, on) => {
+    if (on) who.add(id)
+    else who.delete(id)
+    return who
   }
   function everyLine(id, on) {
-    setItems((items) =>
-      items.map((it) => {
-        const who = new Set(it.who)
-        if (on) who.add(id)
-        else who.delete(id)
-        return { ...it, who }
-      })
+    setItems((items) => items.map((it) => ({ ...it, pieces: it.pieces.map((who) => flip(new Set(who), id, on)) })))
+  }
+  const goods = draft.items.filter((it) => !it.discount)
+  const discounts = draft.items.filter((it) => it.discount)
+
+  // the row of names under a line, or under one piece of a split line
+  function whoRow(it, i) {
+    const who = it.pieces[i]
+    const everyone = allIds.every((id) => who.has(id))
+    return (
+      <>
+        <button type="button" className={'scan-all' + (everyone ? ' on' : '')} aria-pressed={everyone} onClick={() => setPiece(it.key, i, () => new Set(everyone ? [] : allIds))}>
+          {T.scanEveryone}
+        </button>
+        {members.map((m) => (
+          <button
+            type="button"
+            key={m.id}
+            className={'scan-who' + (who.has(m.id) ? ' on' : '')}
+            style={colorOf ? { '--c': colorOf(m) } : undefined}
+            aria-pressed={who.has(m.id)}
+            onClick={() => setPiece(it.key, i, (w) => flip(w, m.id, !w.has(m.id)))}
+          >
+            {nameOf(m)}
+          </button>
+        ))}
+      </>
     )
   }
 
   function next() {
-    setError('')
-    if (ev.problem) return setError(T.scanProblem[ev.problem])
-    onNext()
+    if (ev.problem) setTried(true)
+    else onNext()
   }
 
   const gap = ev.result.gap || 0
@@ -286,12 +298,12 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
       {bill.remark && <div className="scan-remark">{bill.remark}</div>}
 
       <div className="who">
-        <div className="who-label">{T.scanItems(draft.items.length)}</div>
+        <div className="who-label">{T.scanItems(goods.length)}</div>
         <div className="scan-everyone">
           <span className="pp-hint">{T.scanWholeBill}</span>
           <div className="who-chips">
             {members.map((m) => {
-              const onAll = draft.items.length > 0 && draft.items.every((it) => it.who.has(m.id))
+              const onAll = goods.length > 0 && goods.every((it) => it.pieces.every((who) => who.has(m.id)))
               return (
                 <label key={m.id} className={colorOf ? 'who-friend' : undefined} style={colorOf ? { '--c': colorOf(m) } : undefined}>
                   <input type="checkbox" checked={onAll} onChange={() => everyLine(m.id, !onAll)} />
@@ -304,11 +316,12 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
         </div>
 
         <ul className="scan-items">
-          {draft.items.map((it) => {
+          {goods.map((it) => {
             const amt = num(it.amount)
-            const everyone = allIds.every((id) => it.who.has(id))
+            const count = it.pieces.length
+            const split = count > 1
             return (
-              <li className={'scan-item' + (it.who.size === 0 ? ' unassigned' : '')} key={it.key}>
+              <li className={'scan-item' + (!split && it.pieces[0].size === 0 ? ' unassigned' : '')} key={it.key}>
                 <div className="scan-item-top">
                   <div className="scan-item-name">
                     <strong>{it.name_th || it.name}</strong>
@@ -325,29 +338,43 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
                       aria-label={T.scanAmountOf(it.name_th || it.name)}
                       onChange={(e) => {
                         const v = e.target.value
-                        setItems((items) => items.map((x) => (x.key === it.key ? { ...x, amount: v } : x)))
+                        setItem(it.key, (x) => ({ ...x, amount: v }))
                       }}
                     />
                     {!ev.same && ev.rate > 0 && <span className="scan-conv">≈ {money(Math.round(amt * ev.rate * 100), currency)}</span>}
                   </div>
                 </div>
-                <div className="scan-item-who">
-                  <button type="button" className={'scan-all' + (everyone ? ' on' : '')} aria-pressed={everyone} onClick={() => setAll(it.key, !everyone)}>
-                    {T.scanEveryone}
+                {split ? (
+                  <>
+                    <div className="scan-pieces-head">
+                      <div className="scan-stepper">
+                        <button type="button" aria-label={T.scanPieceLess} onClick={() => setItem(it.key, (x) => setPieces(x, count - 1))}>
+                          −
+                        </button>
+                        <span aria-live="polite">{T.scanPieceCount(count)}</span>
+                        <button type="button" aria-label={T.scanPieceMore} disabled={count >= MAX_PIECES} onClick={() => setItem(it.key, (x) => setPieces(x, count + 1))}>
+                          +
+                        </button>
+                      </div>
+                      <span className="scan-piece-each">{T.scanPieceEach(billMoney(amt / count, fx.from))}</span>
+                    </div>
+                    <ul className="scan-pieces">
+                      {it.pieces.map((who, i) => (
+                        <li key={i} className={who.size === 0 ? 'unassigned' : undefined}>
+                          <span className="scan-piece-n">{T.scanPieceN(i + 1)}</span>
+                          <div className="scan-item-who">{whoRow(it, i)}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <div className="scan-item-who">{whoRow(it, 0)}</div>
+                )}
+                <div className="scan-item-tools">
+                  <button type="button" className="btn sm" onClick={() => setItem(it.key, (x) => setPieces(x, split ? 1 : countOf(x)))}>
+                    {split ? T.scanMerge : T.scanSplit(countOf(it))}
                   </button>
-                  {members.map((m) => (
-                    <button
-                      type="button"
-                      key={m.id}
-                      className={'scan-who' + (it.who.has(m.id) ? ' on' : '')}
-                      style={colorOf ? { '--c': colorOf(m) } : undefined}
-                      aria-pressed={it.who.has(m.id)}
-                      onClick={() => toggle(it.key, m.id)}
-                    >
-                      {nameOf(m)}
-                    </button>
-                  ))}
-                  <button type="button" className="btn sm ghost scan-drop" onClick={() => setItems((items) => items.filter((x) => x.key !== it.key))}>
+                  <button type="button" className="btn sm ghost" onClick={() => setItems((items) => items.filter((x) => x.key !== it.key))}>
                     {T.scanDropItem}
                   </button>
                 </div>
@@ -356,6 +383,42 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
           })}
         </ul>
       </div>
+
+      {discounts.length > 0 && (
+        <div className="who">
+          <div className="who-label">{T.scanDiscounts}</div>
+          <div className="pp-hint">{T.scanDiscountHint}</div>
+          <ul className="scan-items">
+            {discounts.map((it) => (
+              <li className="scan-item scan-discount" key={it.key}>
+                <div className="scan-item-name">
+                  <strong>{it.name_th || it.name}</strong>
+                  {it.name_th && it.name !== it.name_th && <span className="scan-orig">{it.name}</span>}
+                </div>
+                <div className="scan-discount-amt">
+                  <span aria-hidden="true">−</span>
+                  <input
+                    className="in num"
+                    type="number"
+                    step="any"
+                    min="0"
+                    inputMode="decimal"
+                    value={it.amount}
+                    aria-label={T.scanAmountOf(it.name_th || it.name)}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setItem(it.key, (x) => ({ ...x, amount: v }))
+                    }}
+                  />
+                </div>
+                <button type="button" className="btn sm ghost" onClick={() => setItems((items) => items.filter((x) => x.key !== it.key))}>
+                  {T.scanDropItem}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {Math.abs(gap) >= 0.01 && (
         <div className="scan-gap">
@@ -384,7 +447,7 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
         </div>
       </div>
 
-      {error && <div className="remainder off">{error}</div>}
+      {tried && ev.problem && <div className="remainder off">{T.scanProblem[ev.problem]}</div>}
 
       <div className="scan-bar">
         <span className="scan-bar-note">{ev.unassigned > 0 ? T.scanLeft(ev.unassigned) : T.scanAllSet}</span>
@@ -401,19 +464,34 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
   )
 }
 
+// "2 ชิ้น", "หาร 3 คน", "1 ชิ้น, 1 ชิ้นหาร 2 คน"
+function PieceNote({ line }) {
+  const bits =
+    line.of === 1
+      ? line.shared.map(([people]) => T.scanSharedBy(people))
+      : [line.whole ? T.scanWholePieces(line.whole) : null, ...line.shared.map(([people, n]) => T.scanSharedPieces(n, people))].filter(Boolean)
+  return bits.length ? <span className="scan-orig inline">{bits.join(', ')}</span> : null
+}
+
 function ConfirmStep({ bill, fx, draft, members, nameOf, colorOf, currency, onBack, onConfirm }) {
   const ev = useMemo(() => evaluateDraft(draft, fx), [draft, fx])
   const bd = useMemo(() => breakdown(draft, ev), [draft, ev])
   const [open, setOpen] = useState({})
   const people = members.filter((m) => ev.result.cents?.[m.id] > 0)
   const date = /^\d{4}-\d{2}-\d{2}$/.test(bill.date || '') ? bill.date : null
-  const unit = ev.same ? 1 : ev.result.totalCents / 100 / (ev.total || 1) // trip currency per bill unit
 
   function confirm() {
     const lines = draft.items.map((it) => {
-      const who = members.filter((m) => it.who.has(m.id)).map(nameOf)
       const label = it.name_th && it.name_th !== it.name ? `${it.name_th} (${it.name})` : it.name
-      return `${label} ${billMoney(num(it.amount), fx.from)}: ${who.length === members.length ? T.scanEveryone : who.join(', ')}`
+      if (it.discount) return `${label} ${billMoney(-Math.abs(num(it.amount)), fx.from)}`
+      // pieces taken by the same people are counted together
+      const groups = new Map()
+      it.pieces.forEach((who) => {
+        const names = who.size === members.length ? T.scanEveryone : members.filter((m) => who.has(m.id)).map(nameOf).join('+')
+        groups.set(names, (groups.get(names) || 0) + 1)
+      })
+      const who = [...groups].map(([names, n]) => (it.pieces.length > 1 ? `${names} ${T.scanWholePieces(n)}` : names))
+      return `${label} ${billMoney(num(it.amount), fx.from)}: ${who.join(', ')}`
     })
     const head = [
       bill.store_name && bill.store_name !== draft.store ? bill.store_name : null,
@@ -453,7 +531,7 @@ function ConfirmStep({ bill, fx, draft, members, nameOf, colorOf, currency, onBa
       <div className="who-label">{T.scanWhoPays}</div>
       <ul className="scan-payers">
         {people.map((m) => {
-          const lines = bd.lines[m.id] || []
+          const mine = bd[m.id]
           const isOpen = !!open[m.id]
           return (
             <li key={m.id} className="scan-payer" style={colorOf ? { '--c': colorOf(m) } : undefined}>
@@ -461,7 +539,7 @@ function ConfirmStep({ bill, fx, draft, members, nameOf, colorOf, currency, onBa
                 <span className="scan-payer-name">
                   {colorOf && <span className="dot-sm" style={{ background: colorOf(m) }} />}
                   {nameOf(m)}
-                  <span className="scan-payer-count">{T.scanItemCount(lines.length)}</span>
+                  <span className="scan-payer-count">{T.scanItemCount(mine.lines.length)}</span>
                 </span>
                 <span className="scan-payer-amt">
                   <strong className="num">{money(ev.result.cents[m.id], currency)}</strong>
@@ -473,16 +551,27 @@ function ConfirmStep({ bill, fx, draft, members, nameOf, colorOf, currency, onBa
               </button>
               {isOpen && (
                 <ul className="scan-payer-lines">
-                  {lines.map((l) => (
+                  {mine.lines.map((l) => (
                     <li key={l.key}>
                       <span>
                         {l.label}
-                        {l.shared > 1 && <span className="scan-orig inline">{T.scanSharedBy(l.shared)}</span>}
+                        <PieceNote line={l} />
                       </span>
-                      <span className="num">{money(Math.round(l.part * bd.scale * unit * 100), currency)}</span>
+                      <span className="num">{money(l.cents, currency)}</span>
                     </li>
                   ))}
-                  {Math.abs(bd.scale - 1) > 1e-9 && <li className="scan-payer-gapnote">{T.scanGapIncluded}</li>}
+                  {mine.discount !== 0 && (
+                    <li className="scan-payer-adj">
+                      <span>{T.scanDiscountShare}</span>
+                      <span className="num">{money(mine.discount, currency)}</span>
+                    </li>
+                  )}
+                  {mine.gap !== 0 && (
+                    <li className="scan-payer-adj">
+                      <span>{T.scanGapShare}</span>
+                      <span className="num">{money(mine.gap, currency)}</span>
+                    </li>
+                  )}
                 </ul>
               )}
             </li>

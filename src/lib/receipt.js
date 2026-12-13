@@ -84,40 +84,42 @@ export function allocate(total, weights) {
   return out
 }
 
-// items: [{ amount, who: Set(memberId) }] in the bill currency; total: what was paid.
-// Each line is shared equally by its people; the gap between the lines and the total
-// (tax, service charge, rounding) is spread in proportion to what each person had.
-// Returns { billShare: {id: amount}, cents: {id: cents in the trip currency},
-//           totalCents, gap, error }
-export function splitBill(items, total, rate) {
-  const billShare = {}
-  let itemSum = 0
-  for (const it of items) {
-    const amt = Number(it.amount) || 0
-    itemSum += amt
-    const ids = [...it.who]
-    if (!ids.length) return { error: 'unassigned' }
-    ids.forEach((id) => (billShare[id] = (billShare[id] || 0) + amt / ids.length))
+// goods: [{ amount, pieces: [Set(memberId), ...] }] in the bill currency. A line is cut
+// into equal pieces (one when it isn't split) and each piece is shared by its people.
+// discounts: amounts taken off the bill; total: what was really paid.
+// Discounts, tax, service charge and rounding are all spread in proportion to the price
+// of the goods each person had, so everyone's part is simply goods share x total paid.
+// Returns { goods, discount, gap, goodsBy, billShare, cents, totalCents, error }
+export function splitBill(goods, discounts, total, rate) {
+  const goodsBy = {}
+  let sum = 0
+  let unassigned = false
+  for (const it of goods) {
+    sum += it.amount
+    const each = it.amount / it.pieces.length
+    for (const who of it.pieces) {
+      if (!who.size) unassigned = true
+      who.forEach((id) => (goodsBy[id] = (goodsBy[id] || 0) + each / who.size))
+    }
   }
-  const gap = Math.round((total - itemSum) * 100) / 100
-  if (Object.values(billShare).some((v) => v < -1e-9)) return { error: 'negative', gap }
+  const discount = discounts.reduce((s, d) => s + d, 0)
+  const gap = Math.round((total - sum + discount) * 100) / 100
+  const out = { goods: sum, discount, gap, goodsBy, billShare: {}, cents: {}, totalCents: 0, error: null }
+  if (unassigned) return { ...out, error: 'unassigned' }
   const totalCents = Math.round(total * rate * 100)
-  if (!(totalCents > 0)) return { error: 'total', gap }
-  const weights = {}
-  Object.entries(billShare).forEach(([id, v]) => {
-    if (v > 1e-9) weights[id] = v
-  })
-  if (!Object.keys(weights).length) return { error: 'total', gap }
-  const cents = allocate(totalCents, weights)
-  // what each person's part is in the bill currency, after the gap is spread
-  const scaled = {}
-  const wSum = Object.values(weights).reduce((s, v) => s + v, 0)
-  Object.entries(weights).forEach(([id, v]) => (scaled[id] = (v / wSum) * total))
-  return { billShare: scaled, cents, totalCents, gap, error: null }
+  const weights = Object.fromEntries(Object.entries(goodsBy).filter(([, v]) => v > 0))
+  if (!(totalCents > 0) || !Object.keys(weights).length) return { ...out, error: 'total' }
+  const billShare = {}
+  Object.entries(weights).forEach(([id, v]) => (billShare[id] = (v / sum) * total))
+  return { ...out, billShare, cents: allocate(totalCents, weights), totalCents }
 }
 
 // ---- the scan journey's editable state -------------------------------------
-// draft = { store, rate, total, items: [{ key, name, name_th, quantity, amount, who: Set }] }
+// draft = { store, rate, total,
+//   items: [{ key, discount, name, name_th, quantity, amount, pieces: [Set, ...] }] }
+// A discount line has no people: it is spread over everyone (see splitBill).
+export const MAX_PIECES = 30
+
 export function draftFromScan(bill, fx, startWith) {
   const same = fx.from === fx.to
   return {
@@ -126,50 +128,101 @@ export function draftFromScan(bill, fx, startWith) {
     total: String(bill.total ?? ''),
     items: (bill.items || []).map((it, i) => ({
       key: i,
+      discount: it.amount < 0,
       name: it.name,
       name_th: it.name_th,
       quantity: it.quantity,
-      amount: String(it.amount),
-      who: new Set(startWith)
+      amount: String(Math.abs(it.amount)),
+      pieces: [new Set(startWith)]
     }))
   }
 }
 
+// How many pieces to offer when a line is split: the printed count, or 2 to start from
+// when the bill shows one (or a weight).
+export function countOf(it) {
+  const q = it.quantity
+  return Number.isInteger(q) && q > 1 ? Math.min(q, MAX_PIECES) : 2
+}
+
+// Cut a line into n pieces. People already picked stay when there is just one of them;
+// otherwise the pieces start empty, so each one needs a single tap.
+export function setPieces(it, n) {
+  const count = Math.max(1, Math.min(n, MAX_PIECES))
+  const now = it.pieces
+  if (count === 1) {
+    const all = new Set()
+    now.forEach((who) => who.forEach((id) => all.add(id)))
+    return { ...it, pieces: [all] }
+  }
+  if (now.length === 1) {
+    const keep = now[0].size === 1 ? now[0] : []
+    return { ...it, pieces: Array.from({ length: count }, () => new Set(keep)) }
+  }
+  const pieces = now.slice(0, count)
+  while (pieces.length < count) pieces.push(new Set())
+  return { ...it, pieces }
+}
+
 export const num = (v) => parseFloat(String(v ?? '').replace(',', '.')) || 0
+const price = (it) => Math.abs(num(it.amount))
 
 export function evaluateDraft(draft, fx) {
   const same = fx.from === fx.to
   const rate = same ? 1 : num(draft.rate)
   const total = num(draft.total)
+  const goods = draft.items.filter((it) => !it.discount)
   const result = splitBill(
-    draft.items.map((it) => ({ amount: num(it.amount), who: it.who })),
+    goods.map((it) => ({ amount: price(it), pieces: it.pieces })),
+    draft.items.filter((it) => it.discount).map(price),
     total,
     rate
   )
   let problem = null
-  if (!draft.items.length) problem = 'noItems'
+  if (!goods.length) problem = 'noItems'
   else if (!same && !(rate > 0)) problem = 'rate'
   else if (!(total > 0)) problem = 'total'
-  else if (result.error === 'unassigned') problem = 'unassigned'
-  else if (result.error === 'negative') problem = 'negative'
-  else if (result.error) problem = 'total'
-  const unassigned = draft.items.filter((it) => it.who.size === 0).length
+  else if (result.error) problem = result.error
+  const unassigned = goods.reduce((n, it) => n + it.pieces.filter((who) => !who.size).length, 0)
   return { same, rate, total, result, problem, unassigned }
 }
 
-// What each person had: their part of every line (bill currency, before the gap is
-// spread) and the gap share, for the confirmation screen.
+// For the confirmation screen: what each person had, at the printed price, then their
+// part of the discount and of tax / service / rounding. Amounts are cents in the trip
+// currency and add up to exactly what that person pays.
+// -> { memberId: { lines: [{ key, label, whole, shared: [[people, pieces]], of, cents }], discount, gap } }
 export function breakdown(draft, ev) {
-  const itemSum = draft.items.reduce((s, it) => s + num(it.amount), 0)
-  const scale = itemSum > 0 ? ev.total / itemSum : 1
+  const { goodsBy, goods, discount, gap, cents, totalCents } = ev.result
+  const unit = ev.total > 0 ? totalCents / ev.total : 0
   const out = {}
-  draft.items.forEach((it) => {
-    const n = it.who.size
-    if (!n) return
-    const part = num(it.amount) / n
-    it.who.forEach((id) => {
-      ;(out[id] = out[id] || []).push({ key: it.key, label: it.name_th || it.name, part, shared: n })
+  Object.keys(cents).forEach((id) => {
+    const ratio = goods > 0 ? (goodsBy[id] || 0) / goods : 0
+    const lines = []
+    draft.items.forEach((it) => {
+      if (it.discount) return
+      const mine = it.pieces.filter((who) => who.has(id))
+      if (!mine.length) return
+      const shared = {}
+      let whole = 0
+      mine.forEach((who) => {
+        if (who.size === 1) whole += 1
+        else shared[who.size] = (shared[who.size] || 0) + 1
+      })
+      const part = mine.reduce((s, who) => s + price(it) / it.pieces.length / who.size, 0)
+      lines.push({
+        key: it.key,
+        label: it.name_th || it.name,
+        whole,
+        shared: Object.entries(shared).map(([people, n]) => [Number(people), n]),
+        of: it.pieces.length,
+        cents: Math.round(part * unit)
+      })
     })
+    const row = { lines, discount: -Math.round(discount * ratio * unit), gap: Math.round(gap * ratio * unit) }
+    // rounding each row can leave a satang or two over: the dearest line takes it
+    const left = cents[id] - row.discount - row.gap - lines.reduce((s, l) => s + l.cents, 0)
+    if (left && lines.length) lines.reduce((m, l) => (l.cents > m.cents ? l : m)).cents += left
+    out[id] = row
   })
-  return { lines: out, scale }
+  return out
 }

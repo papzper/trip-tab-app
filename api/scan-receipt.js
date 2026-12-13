@@ -43,7 +43,10 @@ const SCHEMA = {
         properties: {
           name: { type: 'string', description: 'item name as printed' },
           name_th: { type: 'string', description: 'short Thai translation of what the item is' },
-          quantity: { type: 'number' },
+          quantity: {
+            type: 'number',
+            description: 'how many pieces this line covers (x3, 3個, 3点, 3コ, 単128×3); 1 when none is printed or the line is sold by weight'
+          },
           amount: { type: 'number', description: 'line total in the bill currency, major units (yen have no decimals)' }
         }
       }
@@ -62,8 +65,9 @@ const SCHEMA = {
 const PROMPT = `อ่านบิลหรือใบเสร็จในรูปนี้ แล้วกรอกข้อมูลตาม schema
 
 - items: ทุกบรรทัดสินค้าหรืออาหารที่ซื้อ ตามลำดับในบิล ใช้ยอดรวมของบรรทัดนั้น (ราคาคูณจำนวนแล้ว)
+- quantity: จำนวนชิ้นของบรรทัดนั้น บิลญี่ปุ่นมักพิมพ์จำนวนไว้บรรทัดถัดจากชื่อ เช่น 2コX単128 หรือ 3点 ให้นับเป็นของรายการเดียวกัน ไม่ต้องแยกเป็นหลายบรรทัด
 - อย่าใส่บรรทัดยอดรวม ยอดรวมย่อย ภาษี ค่าบริการ เงินทอน หรือเงินที่จ่ายเป็นรายการ
-- ส่วนลดใส่เป็นบรรทัดแยกที่มียอดติดลบ
+- ส่วนลดใส่เป็นบรรทัดแยกที่มียอดติดลบ (เช่น 割引, 値引, クーポン)
 - total คือยอดที่ต้องจ่ายจริง รวมภาษีและค่าบริการแล้ว (บิลญี่ปุ่น: 合計 หรือ お支払い ไม่ใช่ お預り หรือ お釣り)
 - ถ้ามีภาษีแยกบวกเพิ่ม (外税) ให้ total รวมภาษีนั้นด้วย ไม่ต้องกระจายลงรายการ
 - ถ้าอ่านตัวเลขบรรทัดไหนไม่ชัด ให้ใส่ค่าที่น่าจะเป็นที่สุด แล้วบอกใน remark
