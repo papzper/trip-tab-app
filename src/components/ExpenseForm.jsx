@@ -12,7 +12,7 @@ function detectEqual(amountCents, shares) {
 
 // prefill: values handed over by the bill-scan journey (a new expense only);
 // onEditScan: go back to that journey to change who had what.
-export default function ExpenseForm({ members, userId, currency, colorOf, payerName, canPickPayer, initial, prefill, onEditScan, onSubmit, onCancel }) {
+export default function ExpenseForm({ members, userId, currency, colorOf, payerName, canPickPayer, initial, prefill, onEditScan, knownCards = [], onSubmit, onCancel }) {
   const editing = !!initial
   const initialShares = initial?.shares || []
   const pre = !editing ? prefill : null
@@ -245,12 +245,19 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
               <label className="who-label" htmlFor="card-name">{T.lblCardName}</label>
               <input
                 id="card-name"
+                list="card-names"
+                autoComplete="off"
                 className="in"
                 value={cardName}
                 maxLength={60}
                 onChange={(e) => setCardName(e.target.value)}
                 placeholder={T.phCardName}
               />
+              <datalist id="card-names">
+                {knownCards.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
             </div>
           )}
 

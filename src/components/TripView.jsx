@@ -7,8 +7,10 @@ import ScanBillFlow from './ScanBillFlow.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 import PaymentModal from './PaymentModal.jsx'
+import PayoutPanel from './PayoutPanel.jsx'
 import MembersPanel from './MembersPanel.jsx'
 import { paidOf, remainingOf, paidRatio } from '../lib/payments'
+import { payoutGroups, cardNames } from '../lib/payout'
 
 import { initialOf } from '../lib/people'
 
@@ -313,6 +315,11 @@ export default function TripView({
           {T.itemsTitle}
           <span className="count">{sortedExpenses.length}</span>
         </button>
+        {viewerMember && (
+          <button role="tab" aria-selected={view === 'payout'} className="subtab" onClick={() => setView('payout')}>
+            {T.payoutTitle}
+          </button>
+        )}
       </div>
 
       {/* balances */}
@@ -578,6 +585,13 @@ export default function TripView({
       </section>
       )}
 
+      {/* which card to pay, how much to keep as cash */}
+      {view === 'payout' && viewerMember && (
+        <section className="block">
+          <PayoutPanel groups={payoutGroups(sortedExpenses, viewerId)} currency={cur} onEdit={setEditing} />
+        </section>
+      )}
+
       {payFor && payTargets.length > 0 && (
         <PaymentModal
           key={payFor.shareIds.join(',')}
@@ -616,6 +630,7 @@ export default function TripView({
             colorOf={colorOf}
             payerName={editing ? nameOf(editingPayer) : T.you}
             canPickPayer={ownerView}
+            knownCards={cardNames(expenses, viewerId)}
             initial={
               editing
                 ? {
