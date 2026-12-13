@@ -3873,3 +3873,50 @@ strong.scan-conv {
   font-weight: 600;
   color: var(--good);
 }
+
+/* the viewer's own credit cards, on the people tab */
+.my-cards {
+  margin-top: var(--space-xl);
+}
+
+.my-cards > .po-hint {
+  margin: 0 0 var(--space-sm);
+}
+
+.my-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--line);
+}
+
+.my-card:first-child {
+  border-top: 0;
+}
+
+.my-card-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.card-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) 0;
+}
+
+.my-cards > .card-form {
+  margin-bottom: var(--space-sm);
+}
+
+.card-under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}

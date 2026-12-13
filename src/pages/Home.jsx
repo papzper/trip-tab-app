@@ -9,6 +9,7 @@ import TopBar from '../components/TopBar.jsx'
 import TripSwitcher from '../components/TripSwitcher.jsx'
 import Modal from '../components/Modal.jsx'
 import { compressImage } from '../lib/payments'
+import { useMyCards, hasCard } from '../lib/cards'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
 const SEL_KEY = 'tripTab.selected'
@@ -27,6 +28,7 @@ export default function Home() {
   const [newCurrency, setNewCurrency] = useState('THB')
   const [showNewTrip, setShowNewTrip] = useState(false)
   const [tab, setTab] = useState('expenses')
+  const cardStore = useMyCards(user.id)
 
   const requestedId = params.get('trip') || (typeof localStorage !== 'undefined' ? localStorage.getItem(SEL_KEY) : null)
 
@@ -247,6 +249,31 @@ export default function Home() {
     toast(paid ? T.tCardPaid : T.tCardUnpaid)
   }
 
+  // the viewer's own cards; each resolves to true when saved
+  async function cardAction(run, msg) {
+    try {
+      await run()
+    } catch (error) {
+      fail(error)
+      return false
+    }
+    if (msg) toast(msg)
+    return true
+  }
+  const myCards = {
+    cards: cardStore.cards,
+    onAdd: (name) => cardAction(() => cardStore.add(name), T.tCardAdded(name)),
+    onRemove: (name) => cardAction(() => cardStore.remove(name), T.tCardRemoved),
+    onRename: async (from, to) => {
+      const ok = await cardAction(() => cardStore.rename(from, to), T.tCardRenamed)
+      await loadDetail(selectedId)
+      return ok
+    },
+    onUsed: (name) => {
+      if (!hasCard(cardStore.cards, name)) cardAction(() => cardStore.add(name))
+    }
+  }
+
   async function setMemberColor(memberId, color) {
     const { error } = await supabase.from('trip_members').update({ color }).eq('id', memberId)
     if (error) return fail(error)
@@ -433,6 +460,7 @@ export default function Home() {
             onSetMemberColor={setMemberColor}
             onClaimMember={claimMember}
             memberEmails={memberEmails}
+            myCards={myCards}
             tab={tab}
             onTab={setTab}
             tripSwitcher={tripSwitcher}

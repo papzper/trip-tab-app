@@ -38,6 +38,7 @@ export default function TripView({
   onSetMemberColor,
   onClaimMember,
   memberEmails = {},
+  myCards,
   tab,
   onTab,
   tripSwitcher
@@ -282,6 +283,7 @@ export default function TripView({
           onCopyInvite={onCopyInvite}
           onSetMemberColor={onSetMemberColor}
           onClaimMember={onClaimMember}
+          myCards={myCards}
         />
       )}
 
@@ -631,11 +633,12 @@ export default function TripView({
             colorOf={colorOf}
             payerName={editing ? nameOf(editingPayer) : T.you}
             canPickPayer={ownerView}
-            knownCards={cardNames(expenses, viewerId)}
+            cardsOf={(id) => (id === viewerId ? myCards.cards : cardNames(expenses, id))}
             initial={
               editing
                 ? {
                     id: editing.id,
+                    paid_by_member_id: editing.paid_by_member_id,
                     description: editing.description,
                     amount_cents: editing.amount_cents,
                     spent_on: editing.spent_on,
@@ -657,6 +660,9 @@ export default function TripView({
               } else {
                 onAddExpense(payload)
               }
+              // a card typed here joins the viewer's own list, if they are the one who paid
+              const payer = editing ? editing.paid_by_member_id : payload.paidBy || viewerId
+              if (payer === viewerId && payload.payMethod === 'card' && payload.cardIsNew && payload.cardName) myCards.onUsed(payload.cardName)
               closeExpenseModal()
             }}
           />

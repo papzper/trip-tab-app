@@ -3,6 +3,9 @@ import { T } from '../i18n'
 import { money, todayISO, toCents } from '../lib/format'
 import { equalSplit } from '../lib/split'
 import { ITEM_ICONS, DEFAULT_ICON } from '../lib/palette'
+import { CARD_NAME_MAX, cardKey, hasCard, tidyCard } from '../lib/cards'
+
+const NEW_CARD = '__new__'
 
 function detectEqual(amountCents, shares) {
   if (!shares || !shares.length) return true
@@ -11,8 +14,9 @@ function detectEqual(amountCents, shares) {
 }
 
 // prefill: values handed over by the bill-scan journey (a new expense only);
+// cardsOf(memberId): the cards to choose from for whoever paid;
 // onEditScan: go back to that journey to change who had what.
-export default function ExpenseForm({ members, userId, currency, colorOf, payerName, canPickPayer, initial, prefill, onEditScan, knownCards = [], onSubmit, onCancel }) {
+export default function ExpenseForm({ members, userId, currency, colorOf, payerName, canPickPayer, initial, prefill, onEditScan, cardsOf, onSubmit, onCancel }) {
   const editing = !!initial
   const initialShares = initial?.shares || []
   const pre = !editing ? prefill : null
@@ -49,9 +53,14 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
   const [payerId, setPayerId] = useState(viewerMemberId)
   const [iconOpen, setIconOpen] = useState(false)
   const [payMethod, setPayMethod] = useState(initial?.pay_method || 'cash')
-  const [cardName, setCardName] = useState(initial?.card_name || '')
+  const [cardName, setCardName] = useState(tidyCard(initial?.card_name))
+  const [newCard, setNewCard] = useState(null) // text of a card being added here, or null
   const [note, setNote] = useState(initial?.note || pre?.note || '')
   const [error, setError] = useState('')
+  const cards = cardsOf(editing ? initial.paid_by_member_id : payerId)
+  const cardOptions = cardName && !hasCard(cards, cardName) ? [...cards, cardName] : cards
+  const cardValue = cardOptions.find((c) => cardKey(c) === cardKey(cardName)) || ''
+  const typingCard = newCard !== null || cardOptions.length === 0
   const amountCents = toCents(amount)
   const chosen = members.filter((m) => parts.has(m.id))
 
@@ -116,7 +125,8 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
       icon,
       paidBy: canPickPayer && !editing ? payerId : null,
       payMethod,
-      cardName: cardName.trim(),
+      cardName: typingCard ? tidyCard(newCard) : cardValue,
+      cardIsNew: typingCard,
       note: note.trim(),
       shares: ids.map((id) => ({ member_id: id, amount_cents: map[id] }))
     })
@@ -141,7 +151,11 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
               <label className="who-label" htmlFor="exp-payer">
                 {T.lblPaidBy}
               </label>
-              <select id="exp-payer" className="in" value={payerId} onChange={(e) => setPayerId(e.target.value)}>
+              <select id="exp-payer" className="in" value={payerId} onChange={(e) => {
+                setPayerId(e.target.value)
+                setCardName('') // cards belong to the person who paid
+                setNewCard(null)
+              }}>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {nameOf(m)}
@@ -243,21 +257,49 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
           {payMethod === 'card' && (
             <div className="who">
               <label className="who-label" htmlFor="card-name">{T.lblCardName}</label>
-              <input
-                id="card-name"
-                list="card-names"
-                autoComplete="off"
-                className="in"
-                value={cardName}
-                maxLength={60}
-                onChange={(e) => setCardName(e.target.value)}
-                placeholder={T.phCardName}
-              />
-              <datalist id="card-names">
-                {knownCards.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
+              {typingCard ? (
+                <>
+                  <input
+                    id="card-name"
+                    autoComplete="off"
+                    className="in"
+                    value={newCard || ''}
+                    maxLength={CARD_NAME_MAX}
+                    onChange={(e) => setNewCard(e.target.value)}
+                    placeholder={T.phCardName}
+                    autoFocus={cardOptions.length > 0}
+                  />
+                  <div className="card-under">
+                    <span className="po-hint">{T.cardNewHint}</span>
+                    {cardOptions.length > 0 && (
+                      <button type="button" className="btn sm ghost" onClick={() => setNewCard(null)}>
+                        {T.cardBackToList}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <select
+                    id="card-name"
+                    className="in"
+                    value={cardValue}
+                    onChange={(e) => {
+                      if (e.target.value === NEW_CARD) setNewCard('')
+                      else setCardName(e.target.value)
+                    }}
+                  >
+                    <option value="">{T.cardPick}</option>
+                    {cardOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                    <option value={NEW_CARD}>{T.cardNew}</option>
+                  </select>
+                  <p className="po-hint">{T.cardManageHint}</p>
+                </>
+              )}
             </div>
           )}
 

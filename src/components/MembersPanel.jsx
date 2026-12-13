@@ -3,6 +3,7 @@ import { T } from '../i18n'
 import { PALETTE, onColor } from '../lib/palette'
 import { initialOf } from '../lib/people'
 import Modal from './Modal.jsx'
+import MyCards from './MyCards.jsx'
 
 // Everything about who is on the trip: the invite link, adding a friend by name,
 // who has joined with their own account, colours, linking and removing.
@@ -17,7 +18,8 @@ export default function MembersPanel({
   onRemoveMember,
   onCopyInvite,
   onSetMemberColor,
-  onClaimMember
+  onClaimMember,
+  myCards
 }) {
   const [pickerFor, setPickerFor] = useState(null)
   const [menuFor, setMenuFor] = useState(null)
@@ -240,6 +242,8 @@ export default function MembersPanel({
           )
         })}
       </ul>
+
+      <MyCards {...myCards} />
 
       {showAdd && (
         <Modal onClose={() => setShowAdd(false)}>

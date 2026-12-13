@@ -1,6 +1,5 @@
 import { paidOf } from './payments'
-
-const tidy = (s) => (s || '').trim().replace(/\s+/g, ' ')
+import { tidyCard, cardKey } from './cards'
 
 // Where the money for everything this member fronted has to go, grouped by how it was
 // paid. Card names are free text, so spelling that differs only in case or spacing is
@@ -19,8 +18,8 @@ export function payoutGroups(expenses, memberId) {
   expenses.forEach((e) => {
     if (!memberId || e.paid_by_member_id !== memberId) return
     const kind = e.pay_method === 'card' || e.pay_method === 'cash' ? e.pay_method : 'none'
-    const name = kind === 'card' ? tidy(e.card_name) : ''
-    const key = kind + ':' + name.toLowerCase()
+    const name = kind === 'card' ? tidyCard(e.card_name) : ''
+    const key = kind + ':' + cardKey(name)
     if (!groups.has(key)) groups.set(key, { key, kind, name, total: 0, own: 0, received: 0, pending: 0, paid: 0, left: 0, toCard: 0, back: 0, lastPaid: null, items: [] })
     const g = groups.get(key)
     let friends = 0
@@ -58,7 +57,7 @@ export function payoutGroups(expenses, memberId) {
   return [...groups.values()].sort((a, b) => rank(a) - rank(b) || b.total - a.total)
 }
 
-// card names this member has used, for the form to suggest
+// card names this member has used on this trip
 export function cardNames(expenses, memberId) {
   return payoutGroups(expenses, memberId)
     .filter((g) => g.kind === 'card' && g.name)
