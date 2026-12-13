@@ -10,11 +10,12 @@ const localDay = (ts) => fmtDate(new Date(ts).toLocaleDateString('sv-SE')) // YY
 // onCardPaid(expenseIds, paid) records (or undoes) having paid the card company.
 export default function PayoutPanel({ groups, currency, onEdit, onCardPaid }) {
   const [open, setOpen] = useState({})
-  const [busy, setBusy] = useState(false)
+  // expense id -> paid or not, as just ticked, until the saved state has loaded
+  const [saving, setSaving] = useState({})
   async function mark(ids, paid) {
-    setBusy(true)
+    setSaving((s) => ({ ...s, ...Object.fromEntries(ids.map((id) => [id, paid])) }))
     await onCardPaid(ids, paid)
-    setBusy(false)
+    setSaving((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !ids.includes(id))))
   }
   const m = (cents) => money(cents, currency)
   if (!groups.length) return <div className="empty">{T.poEmpty}</div>
@@ -37,6 +38,8 @@ export default function PayoutPanel({ groups, currency, onEdit, onCardPaid }) {
           const cash = g.kind === 'cash'
           const card = g.kind === 'card'
           const settled = card && g.left === 0 && g.paid > 0
+          const busy = g.items.some((i) => i.expense.id in saving)
+          const isPaid = (i) => saving[i.expense.id] ?? (i.paid > 0 && i.left === 0)
           const title = g.kind === 'card' ? g.name || T.poCardNoName : cash ? T.payCash : T.poNoMethod
           const unclear = g.kind === 'none' || (g.kind === 'card' && !g.name)
           return (
@@ -77,7 +80,7 @@ export default function PayoutPanel({ groups, currency, onEdit, onCardPaid }) {
                   </button>
                 )}
                 <button type="button" className="btn sm" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [g.key]: !o[g.key] }))}>
-                  {isOpen ? T.poHideItems : T.poShowItems(g.items.length)}
+                  {isOpen ? T.poHideItems : card ? T.poPickPaid(g.items.filter(isPaid).length, g.items.length) : T.poShowItems(g.items.length)}
                 </button>
                 {g.lastPaid && (
                   <button
@@ -94,22 +97,43 @@ export default function PayoutPanel({ groups, currency, onEdit, onCardPaid }) {
               </div>
               {isOpen && (
                 <div className="bal-item-list">
-                  {g.items.map(({ expense: e, total, paid, left }) => (
-                    <button type="button" className="bal-item po-item" key={e.id} title={T.poEditItem} onClick={() => onEdit(e)}>
-                      <span className="bal-item-main">
-                        <span className="bal-item-title">
-                          <span className="bal-item-ico">{e.icon || DEFAULT_ICON}</span>
-                          {e.description}
-                        </span>
-                        <span className="bal-item-sub">
-                          {fmtDate(e.spent_on)}
-                          {paid > 0 && left === 0 && ', ' + T.poItemPaid}
-                        </span>
-                      </span>
-                      <span className="bal-item-amt num">{m(total)}</span>
-                    </button>
-                  ))}
-                  <p className="po-hint">{T.poEditHint}</p>
+                  {g.items.map((i) => {
+                    const e = i.expense
+                    const done = card && isPaid(i)
+                    return (
+                      <div className="po-row" key={e.id}>
+                        {card && (
+                          <label className="po-tick">
+                            <input
+                              type="checkbox"
+                              checked={done}
+                              disabled={e.id in saving}
+                              aria-label={T.poTick(e.description)}
+                              onChange={() => mark([e.id], !done)}
+                            />
+                          </label>
+                        )}
+                        <button type="button" className="bal-item po-item" title={T.poEditItem} onClick={() => onEdit(e)}>
+                          <span className="bal-item-main">
+                            <span className="bal-item-title">
+                              <span className="bal-item-ico">{e.icon || DEFAULT_ICON}</span>
+                              {e.description}
+                            </span>
+                            <span className="bal-item-sub">
+                              {[
+                                fmtDate(e.spent_on),
+                                done ? T.poItemPaid(i.paid > 0 && e.card_paid_at && localDay(e.card_paid_at)) : i.paid > 0 && i.left > 0 && T.poItemPart(m(i.paid), m(i.left))
+                              ]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </span>
+                          </span>
+                          <span className="bal-item-amt num">{m(i.total)}</span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                  <p className="po-hint">{card ? T.poPickHint : T.poEditHint}</p>
                 </div>
               )}
             </li>

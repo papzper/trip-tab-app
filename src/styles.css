@@ -3920,3 +3920,34 @@ strong.scan-conv {
   justify-content: space-between;
   gap: var(--space-sm);
 }
+
+/* an item under a card: tick it once the card bill for it is paid */
+.po-row {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--line);
+}
+
+.po-row:first-child {
+  border-top: 0;
+}
+
+.po-row .bal-item {
+  border-top: 0;
+}
+
+.po-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  cursor: pointer;
+}
+
+.po-tick input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
