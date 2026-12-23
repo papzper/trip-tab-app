@@ -5,6 +5,12 @@ import { useAuth } from '../auth.jsx'
 import { T } from '../i18n'
 import Spike from '../components/Spike.jsx'
 
+// chat apps' built-in browsers (Google refuses to sign in there)
+const IN_APP = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|KAKAOTALK/i.test(navigator.userAgent || '')
+
+// Supabase's own mailer only sends a few sign-in emails an hour
+const authMessage = (err) => (err.status === 429 || /rate limit/i.test(err.message || '') ? T.errEmailRate : err.message)
+
 export default function Login() {
   const { user, loading } = useAuth()
   const [params] = useSearchParams()
@@ -26,7 +32,7 @@ export default function Login() {
       provider: 'google',
       options: { redirectTo }
     })
-    if (err) setError(err.message)
+    if (err) setError(authMessage(err))
   }
 
   async function withEmail(e) {
@@ -39,7 +45,7 @@ export default function Login() {
       options: { emailRedirectTo: redirectTo }
     })
     setBusy(false)
-    if (err) setError(err.message)
+    if (err) setError(authMessage(err))
     else setSent(true)
   }
 
@@ -51,6 +57,7 @@ export default function Login() {
           <h1>{T.brand}</h1>
         </div>
         <p className="auth-sub">{T.signInSub}</p>
+        {IN_APP && <p className="auth-warn">{T.inAppBrowser}</p>}
 
         <button className="btn primary block" onClick={withGoogle}>
           {T.google}

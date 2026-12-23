@@ -11,6 +11,15 @@
           var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         } catch (e) {}
+        // LINE's built-in browser can't sign in with Google: ask LINE to reopen the
+        // same page in the phone's own browser (LINE honours openExternalBrowser=1)
+        try {
+          var u = new URL(location.href);
+          if (/ Line\//i.test(navigator.userAgent) && !u.searchParams.has('openExternalBrowser')) {
+            u.searchParams.set('openExternalBrowser', '1');
+            location.replace(u.toString());
+          }
+        } catch (e) {}
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

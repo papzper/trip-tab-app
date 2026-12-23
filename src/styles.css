@@ -263,6 +263,12 @@ a {
   color: var(--good);
 }
 
+.auth-warn {
+  margin: 0 0 var(--space-md);
+  font-size: 14px;
+  color: var(--warn);
+}
+
 .auth-error {
   margin: 0;
   font-size: 13px;
