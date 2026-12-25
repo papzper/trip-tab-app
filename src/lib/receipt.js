@@ -16,22 +16,33 @@ export const CATEGORY_ICON = {
 
 // Always a JPEG (phones may hand over HEIC or huge PNGs), long side capped so the
 // text stays readable and the upload stays well under the function's body limit.
-async function toJpegBase64(file, maxSide = 2000, quality = 0.85) {
+// The same JPEG is kept as the bill photo saved with the expense.
+async function toJpeg(file, maxSide = 2000, quality = 0.85) {
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
   canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  const url = canvas.toDataURL('image/jpeg', quality)
-  return url.slice(url.indexOf(',') + 1)
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+  if (!blob) throw new Error('image')
+  const dataUrl = await new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(r.result)
+    r.onerror = reject
+    r.readAsDataURL(blob)
+  })
+  return { blob, base64: dataUrl.slice(dataUrl.indexOf(',') + 1) }
 }
 
-// -> { bill, fx } or throws Error with .code (see api/scan-receipt.js)
+// -> { bill, fx, jpeg } or throws Error with .code (see api/scan-receipt.js)
+// jpeg: the JPEG that was read, to keep with the expense
 export async function scanReceipt(file, targetCurrency, tripId) {
-  let image
+  let image, jpeg
   try {
-    image = await toJpegBase64(file)
+    const out = await toJpeg(file)
+    image = out.base64
+    jpeg = out.blob
   } catch {
     const e = new Error('image')
     e.code = 'image'
@@ -62,7 +73,7 @@ export async function scanReceipt(file, targetCurrency, tripId) {
     e.code = body?.error || (r.status === 404 ? 'missing' : 'server')
     throw e
   }
-  return body
+  return { ...body, jpeg }
 }
 
 // Split integer `total` across keys in proportion to weights; the leftover units go

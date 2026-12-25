@@ -219,8 +219,29 @@ export default function Home() {
     })
     if (error) return fail(error)
     if (newId) await saveExtras(newId, payload)
+    const receiptOk = newId && payload.receipt ? await saveReceipt(newId, payload.receipt) : true
     await loadDetail(selectedId)
-    toast(T.tItemAdded)
+    if (receiptOk) toast(T.tItemAdded)
+  }
+
+  // The photo of a scanned bill, kept in the private 'slips' bucket under
+  // <trip>/receipts/ (trip members only) and linked from expenses.receipt_path.
+  // Returns false after a toast if it couldn't be kept; the expense itself is saved either way.
+  async function saveReceipt(expenseId, blob) {
+    const path = selectedId + '/receipts/' + expenseId + '.jpg'
+    const up = await supabase.storage.from('slips').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
+    if (up.error) {
+      toast(T.errReceiptUpload, true)
+      return false
+    }
+    const { error } = await supabase.from('expenses').update({ receipt_path: path }).eq('id', expenseId)
+    if (error) {
+      supabase.storage.from('slips').remove([path]).catch(() => {})
+      // PGRST204 / 42703: the receipt_path column isn't in the database yet (schema.sql not re-run)
+      toast(error.code === 'PGRST204' || error.code === '42703' ? T.warnReceiptOff : T.errReceiptUpload, true)
+      return false
+    }
+    return true
   }
 
   async function updateExpense(id, payload) {
@@ -281,8 +302,10 @@ export default function Home() {
   }
 
   async function deleteExpense(id) {
+    const receipt = detail?.expenses.find((e) => e.id === id)?.receipt_path
     const { error } = await supabase.from('expenses').delete().eq('id', id)
     if (error) return fail(error)
+    if (receipt) removeSlipFile(receipt)
     await loadDetail(selectedId)
     toast(T.tItemDeleted)
   }

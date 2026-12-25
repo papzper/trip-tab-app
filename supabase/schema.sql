@@ -105,6 +105,13 @@ alter table public.expenses     add column if not exists note       text;
 -- how much of a card expense the payer has already settled with the card company
 alter table public.expenses     add column if not exists card_paid_cents integer not null default 0;
 alter table public.expenses     add column if not exists card_paid_at    timestamptz;
+-- photo of a scanned bill: object path in the private 'slips' bucket, <trip id>/receipts/<expense id>.jpg
+alter table public.expenses     add column if not exists receipt_path    text;
+do $$ begin
+  alter table public.expenses add constraint expenses_receipt_in_trip
+    check (receipt_path is null or split_part(receipt_path, '/', 1) = trip_id::text);
+exception when duplicate_object then null;
+end $$;
 do $$ begin
   alter table public.expenses add constraint expenses_pay_method_check
     check (pay_method is null or pay_method in ('cash','card'));

@@ -4,6 +4,7 @@ import { money, fmtDate } from '../lib/format'
 import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
 import ScanBillFlow from './ScanBillFlow.jsx'
+import ReceiptModal from './ReceiptModal.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 import PaymentModal from './PaymentModal.jsx'
@@ -51,6 +52,7 @@ export default function TripView({
   const [scanOpen, setScanOpen] = useState(false)
   const [scanPrefill, setScanPrefill] = useState(null)
   const [scanResume, setScanResume] = useState(null)
+  const [receiptOf, setReceiptOf] = useState(null) // expense whose bill photo is open
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
@@ -567,19 +569,32 @@ export default function TripView({
                     )
                   })}
                 </div>
-                {canManage && (
+                {(canManage || e.receipt_path) && (
                   <div className="exp-tools">
-                    <button className="btn sm ghost" onClick={() => setEditing(e)}>
-                      {T.edit}
-                    </button>
-                    <button
-                      className="btn sm ghost"
-                      onClick={() => {
-                        if (window.confirm(T.confirmDelItem)) onDeleteExpense(e.id)
-                      }}
-                    >
-                      {T.del}
-                    </button>
+                    {e.receipt_path && (
+                      <button className="btn sm ghost" onClick={() => setReceiptOf(e)}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+                          <path d="M9 8h6M9 12h6M9 16h3" />
+                        </svg>
+                        {T.receiptView}
+                      </button>
+                    )}
+                    {canManage && (
+                      <>
+                        <button className="btn sm ghost" onClick={() => setEditing(e)}>
+                          {T.edit}
+                        </button>
+                        <button
+                          className="btn sm ghost"
+                          onClick={() => {
+                            if (window.confirm(T.confirmDelItem)) onDeleteExpense(e.id)
+                          }}
+                        >
+                          {T.del}
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -659,7 +674,9 @@ export default function TripView({
               if (editing) {
                 onUpdateExpense(editing.id, payload)
               } else {
-                onAddExpense(payload)
+                // from the bill-scan journey: the photo that was read is kept with the expense
+                const jpeg = scanPrefill ? scanResume?.scan?.jpeg : null
+                onAddExpense(jpeg ? { ...payload, receipt: jpeg } : payload)
               }
               // a card typed here joins the viewer's own list, if they are the one who paid
               const payer = editing ? editing.paid_by_member_id : payload.paidBy || viewerId
@@ -669,6 +686,8 @@ export default function TripView({
           />
         </Modal>
       )}
+
+      {receiptOf && <ReceiptModal expense={receiptOf} getUrl={getSlipUrl} onClose={() => setReceiptOf(null)} />}
 
       {viewerMember && scanOpen && (
         <Modal
