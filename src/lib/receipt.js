@@ -17,7 +17,7 @@ export const CATEGORY_ICON = {
 // Always a JPEG (phones may hand over HEIC or huge PNGs), long side capped so the
 // text stays readable and the upload stays well under the function's body limit.
 // The same JPEG is kept as the bill photo saved with the expense.
-async function toJpeg(file, maxSide = 2000, quality = 0.85) {
+export async function toJpeg(file, maxSide = 2000, quality = 0.85) {
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')

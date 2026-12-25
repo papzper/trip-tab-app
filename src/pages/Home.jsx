@@ -9,6 +9,7 @@ import TopBar from '../components/TopBar.jsx'
 import TripSwitcher from '../components/TripSwitcher.jsx'
 import Modal from '../components/Modal.jsx'
 import { compressImage } from '../lib/payments'
+import { toJpeg } from '../lib/receipt'
 import { useMyCards, hasCard } from '../lib/cards'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
@@ -219,28 +220,59 @@ export default function Home() {
     })
     if (error) return fail(error)
     if (newId) await saveExtras(newId, payload)
-    const receiptOk = newId && payload.receipt ? await saveReceipt(newId, payload.receipt) : true
+    const receiptOk = newId && payload.receipt ? await saveReceipt(newId, payload.receipt, null, T.errReceiptUpload) : true
     await loadDetail(selectedId)
     if (receiptOk) toast(T.tItemAdded)
   }
 
-  // The photo of a scanned bill, kept in the private 'slips' bucket under
-  // <trip>/receipts/ (trip members only) and linked from expenses.receipt_path.
-  // Returns false after a toast if it couldn't be kept; the expense itself is saved either way.
-  async function saveReceipt(expenseId, blob) {
-    const path = selectedId + '/receipts/' + expenseId + '.jpg'
+  // The photo of a bill, kept in the private 'slips' bucket under <trip>/receipts/
+  // (trip members only) and linked from expenses.receipt_path. Each upload gets a new
+  // file name, so replacing a photo never overwrites one; the old file is removed after.
+  // Returns false after a toast (failMsg) if it couldn't be kept.
+  async function saveReceipt(expenseId, blob, oldPath, failMsg) {
+    const path = selectedId + '/receipts/' + expenseId + '-' + crypto.randomUUID().slice(0, 8) + '.jpg'
     const up = await supabase.storage.from('slips').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
     if (up.error) {
-      toast(T.errReceiptUpload, true)
+      toast(failMsg, true)
       return false
     }
     const { error } = await supabase.from('expenses').update({ receipt_path: path }).eq('id', expenseId)
     if (error) {
-      supabase.storage.from('slips').remove([path]).catch(() => {})
+      removeSlipFile(path)
       // PGRST204 / 42703: the receipt_path column isn't in the database yet (schema.sql not re-run)
-      toast(error.code === 'PGRST204' || error.code === '42703' ? T.warnReceiptOff : T.errReceiptUpload, true)
+      toast(error.code === 'PGRST204' || error.code === '42703' ? T.warnReceiptOff : failMsg, true)
       return false
     }
+    if (oldPath) removeSlipFile(oldPath)
+    return true
+  }
+
+  // add or replace the bill photo of an expense already saved (e.g. one scanned
+  // before photos were kept), picked from the phone's album
+  async function attachReceipt(expense, file) {
+    let blob
+    try {
+      blob = (await toJpeg(file)).blob
+    } catch {
+      toast(T.errReceiptImage, true)
+      return false
+    }
+    const ok = await saveReceipt(expense.id, blob, expense.receipt_path, T.errReceiptAttach)
+    if (!ok) return false
+    await loadDetail(selectedId)
+    toast(expense.receipt_path ? T.tReceiptChanged : T.tReceiptAdded)
+    return true
+  }
+
+  async function removeReceipt(expense) {
+    const { error } = await supabase.from('expenses').update({ receipt_path: null }).eq('id', expense.id)
+    if (error) {
+      fail(error)
+      return false
+    }
+    removeSlipFile(expense.receipt_path)
+    await loadDetail(selectedId)
+    toast(T.tReceiptRemoved)
     return true
   }
 
@@ -478,6 +510,8 @@ export default function Home() {
             onDeletePayment={deletePayment}
             onChangeSlip={changePaymentSlip}
             getSlipUrl={getSlipUrl}
+            onAttachReceipt={attachReceipt}
+            onRemoveReceipt={removeReceipt}
             paymentsReady={!!detail.paymentsReady}
             onCopyInvite={copyInvite}
             onSetMemberColor={setMemberColor}

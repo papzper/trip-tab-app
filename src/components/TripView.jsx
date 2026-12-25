@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
 import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
@@ -35,6 +35,8 @@ export default function TripView({
   onDeletePayment,
   onChangeSlip,
   getSlipUrl,
+  onAttachReceipt,
+  onRemoveReceipt,
   paymentsReady = true,
   onCopyInvite,
   onSetMemberColor,
@@ -52,7 +54,10 @@ export default function TripView({
   const [scanOpen, setScanOpen] = useState(false)
   const [scanPrefill, setScanPrefill] = useState(null)
   const [scanResume, setScanResume] = useState(null)
-  const [receiptOf, setReceiptOf] = useState(null) // expense whose bill photo is open
+  const [receiptId, setReceiptId] = useState(null) // expense whose bill photo is open
+  const [attaching, setAttaching] = useState(null) // expense id getting a bill photo
+  const attachRef = useRef(null)
+  const attachFor = useRef(null)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
@@ -207,6 +212,9 @@ export default function TripView({
     })
     setScanPrefill(null)
   }
+
+  // follows the live list, so a replaced photo shows at once and a removed one closes the viewer
+  const receiptOf = receiptId ? expenses.find((e) => e.id === receiptId && e.receipt_path) || null : null
 
   const sortedExpenses = [...expenses].sort(
     (a, b) =>
@@ -571,8 +579,24 @@ export default function TripView({
                 </div>
                 {(canManage || e.receipt_path) && (
                   <div className="exp-tools">
+                    {!e.receipt_path && canManage && (
+                      <button
+                        className="btn sm ghost"
+                        disabled={attaching === e.id}
+                        onClick={() => {
+                          attachFor.current = e
+                          attachRef.current?.click()
+                        }}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+                          <path d="M12 8v6M9 11h6" />
+                        </svg>
+                        {attaching === e.id ? T.receiptSaving : T.receiptAttach}
+                      </button>
+                    )}
                     {e.receipt_path && (
-                      <button className="btn sm ghost" onClick={() => setReceiptOf(e)}>
+                      <button className="btn sm ghost" onClick={() => setReceiptId(e.id)}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
                           <path d="M9 8h6M9 12h6M9 16h3" />
@@ -687,7 +711,33 @@ export default function TripView({
         </Modal>
       )}
 
-      {receiptOf && <ReceiptModal expense={receiptOf} getUrl={getSlipUrl} onClose={() => setReceiptOf(null)} />}
+      <input
+        ref={attachRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (ev) => {
+          const file = ev.target.files?.[0]
+          ev.target.value = ''
+          const target = attachFor.current
+          if (!file || !target) return
+          setAttaching(target.id)
+          await onAttachReceipt(target, file)
+          setAttaching(null)
+        }}
+      />
+      {receiptOf && (
+        <ReceiptModal
+          expense={receiptOf}
+          getUrl={getSlipUrl}
+          canManage={ownerView || receiptOf.paid_by_member_id === viewerId}
+          onReplace={(file) => onAttachReceipt(receiptOf, file)}
+          onRemove={async () => {
+            if (await onRemoveReceipt(receiptOf)) setReceiptId(null)
+          }}
+          onClose={() => setReceiptId(null)}
+        />
+      )}
 
       {viewerMember && scanOpen && (
         <Modal
