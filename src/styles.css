@@ -4442,8 +4442,8 @@ strong.scan-conv {
 
 .sdg-tabs {
   display: inline-flex;
-  padding: 4px;
-  gap: 4px;
+  padding: var(--space-2xs);
+  gap: var(--space-2xs);
   background: var(--surface-2);
   border-radius: var(--radius-pill);
 }
