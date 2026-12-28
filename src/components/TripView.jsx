@@ -6,6 +6,8 @@ import ExpenseForm from './ExpenseForm.jsx'
 import ScanBillFlow from './ScanBillFlow.jsx'
 import ReceiptModal from './ReceiptModal.jsx'
 import SettlePanel from './SettlePanel.jsx'
+import { OpenBillList, OpenBillModal } from './OpenBills.jsx'
+import { draftFromBill } from '../lib/receipt'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 import PaymentModal from './PaymentModal.jsx'
@@ -29,6 +31,14 @@ export default function TripView({
   onAddMember,
   onRemoveMember,
   onAddExpense,
+  bills = [],
+  billsReady = false,
+  onCreateBill,
+  onBillClaim,
+  onBillPieces,
+  onDeleteBill,
+  onCloseBill,
+  onSetMyShare,
   onUpdateExpense,
   onDeleteExpense,
   onCardPaid,
@@ -63,6 +73,7 @@ export default function TripView({
   const [receiptId, setReceiptId] = useState(null) // expense whose bill photo is open
   // picking several items at once in a person's row: { memberId, ids: Set of share ids, dir: 'they' | 'you' | null }
   const [pick, setPick] = useState(null)
+  const [billId, setBillId] = useState(null) // open bill being picked from
   const [attaching, setAttaching] = useState(null) // expense id getting a bill photo
   const attachRef = useRef(null)
   const attachFor = useRef(null)
@@ -253,6 +264,27 @@ export default function TripView({
   // follows the live list, so a replaced photo shows at once and a removed one closes the viewer
   const receiptOf = receiptId ? expenses.find((e) => e.id === receiptId && e.receipt_path) || null : null
 
+  const openBill = billId ? bills.find((b) => b.id === billId) || null : null
+  // bills the viewer hasn't ticked anything on yet
+  const billsForMe = viewerMember ? bills.filter((b) => !(b.items || []).some((it) => (it.claims || []).some((c) => c.member_id === viewerId))) : []
+  // the payer (or owner) goes through the scan journey with everyone's picks, then the expense form
+  function startClose(bill, photo) {
+    const { scan, draft } = draftFromBill(bill, cur)
+    setBillId(null)
+    setScanResume({ photo: photo || null, scan, draft, bill })
+    setScanOpen(true)
+  }
+  // join / leave an evenly split expense yourself: only while it's even and nothing is paid on it
+  function selfJoin(e) {
+    if (!viewerMember || !onSetMyShare || e.paid_by_member_id === viewerId) return null
+    const shares = e.shares || []
+    if (!shares.length) return null
+    const amts = shares.map((s) => s.amount_cents)
+    if (Math.max(...amts) - Math.min(...amts) > 1) return null
+    if (shares.some((s) => paidOf(s) > 0)) return null
+    return shares.some((s) => s.member_id === viewerId) ? 'leave' : 'join'
+  }
+
   const sortedExpenses = [...expenses].sort(
     (a, b) =>
       (a.spent_on || '').localeCompare(b.spent_on || '') ||
@@ -391,6 +423,14 @@ export default function TripView({
                 </button>
               </div>
             )}
+          </div>
+        )}
+        {billsForMe.length > 0 && (
+          <div className="obill-nudge">
+            <span>{T.billNudge(billsForMe.length)}</span>
+            <button type="button" className="btn sm" onClick={() => setView('items')}>
+              {T.billNudgeBtn}
+            </button>
           </div>
         )}
         {viewerMember && (
@@ -585,8 +625,9 @@ export default function TripView({
       {/* items */}
       {view === 'items' && (
       <section className="block">
+        <OpenBillList bills={bills} viewerId={viewerId} memberById={memberById} nameOf={nameOf} currency={cur} onOpen={setBillId} />
         <div className="exp-list">
-          {sortedExpenses.length === 0 && (
+          {sortedExpenses.length === 0 && bills.length === 0 && (
             <div className="empty">{viewerMember ? T.noItemsOwner : T.noItemsFriend}</div>
           )}
           {sortedExpenses.map((e) => {
@@ -595,6 +636,7 @@ export default function TripView({
             const payerIsViewer = e.paid_by_member_id === viewerId
             const canManage = ownerView || payerIsViewer
             const otherShares = shares.filter((s) => s.member_id !== e.paid_by_member_id)
+            const join = canManage ? null : selfJoin(e)
             const payerLabel = payerIsViewer
               ? T.paidByYou
               : T.paidByName(payer ? payer.display_name : '?')
@@ -666,8 +708,18 @@ export default function TripView({
                     )
                   })}
                 </div>
-                {(canManage || e.receipt_path) && (
+                {(canManage || e.receipt_path || join) && (
                   <div className="exp-tools">
+                    {join && (
+                      <button
+                        className={'btn sm' + (join === 'join' ? '' : ' ghost')}
+                        onClick={() => {
+                          if (join === 'join' || window.confirm(T.confirmLeaveItem)) onSetMyShare(e, join === 'join')
+                        }}
+                      >
+                        {join === 'join' ? T.joinItem : T.leaveItem}
+                      </button>
+                    )}
                     {!e.receipt_path && canManage && (
                       <button
                         className="btn sm ghost"
@@ -786,6 +838,8 @@ export default function TripView({
             onSubmit={(payload) => {
               if (editing) {
                 onUpdateExpense(editing.id, payload)
+              } else if (scanPrefill && scanResume?.bill) {
+                onCloseBill(payload, scanResume.bill)
               } else {
                 // from the bill-scan journey: the photo that was read is kept with the expense
                 const jpeg = scanPrefill ? scanResume?.scan?.jpeg : null
@@ -815,6 +869,26 @@ export default function TripView({
           setAttaching(null)
         }}
       />
+      {openBill && (
+        <OpenBillModal
+          bill={openBill}
+          members={members}
+          viewerId={viewerId}
+          canManage={ownerView || openBill.paid_by_member_id === viewerId}
+          nameOf={nameOf}
+          colorOf={colorOf}
+          currency={cur}
+          getUrl={getSlipUrl}
+          onClaim={onBillClaim}
+          onPieces={onBillPieces}
+          onCloseBill={startClose}
+          onDelete={(b) => {
+            setBillId(null)
+            onDeleteBill(b)
+          }}
+          onExit={() => setBillId(null)}
+        />
+      )}
       {receiptOf && (
         <ReceiptModal
           expense={receiptOf}
@@ -843,9 +917,22 @@ export default function TripView({
             colorOf={colorOf}
             currency={cur}
             resume={scanResume}
+            onSaveOpen={
+              billsReady && onCreateBill
+                ? async (state) => {
+                    const ok = await onCreateBill({ scan: state.scan, draft: state.draft, jpeg: state.scan.jpeg })
+                    if (ok) {
+                      setScanOpen(false)
+                      dropScan()
+                      setView('items')
+                    }
+                    return ok
+                  }
+                : null
+            }
             onDone={(payload, state) => {
               setScanResume(state)
-              setScanPrefill(payload)
+              setScanPrefill(state.bill ? { ...payload, paidBy: state.bill.paid_by_member_id } : payload)
               setScanOpen(false)
               setShowAddExpense(true)
             }}

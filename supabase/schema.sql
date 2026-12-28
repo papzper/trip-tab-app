@@ -1131,6 +1131,237 @@ grant  execute on function public.claim_receipt_scan(uuid) to authenticated;
 
 
 -- ============================================================================
+--  open bills  (a scanned bill whose items friends pick for themselves)
+--  The payer scans, saves the bill without saying who had what, and everyone on
+--  the trip ticks their own items. The payer (or the trip owner) then closes it:
+--  the app turns the picks into a normal expense and deletes the bill.
+-- ============================================================================
+create table if not exists public.bills (
+  id                uuid primary key default gen_random_uuid(),
+  trip_id           uuid not null references public.trips(id) on delete cascade,
+  paid_by_member_id uuid not null references public.trip_members(id) on delete cascade,
+  created_by        uuid default auth.uid() references auth.users(id) on delete set null,
+  store             text,
+  bill_date         date,
+  currency          text not null,            -- the bill's own currency
+  rate              numeric,                  -- trip currency per 1 unit of it
+  total             numeric not null check (total > 0),  -- what was paid, in the bill's currency
+  icon              text,
+  scan              jsonb,                    -- what the reader returned (bill + fx), for closing later
+  receipt_path      text,                     -- photo in the private 'slips' bucket
+  created_at        timestamptz not null default now(),
+  constraint bills_receipt_in_trip check (receipt_path is null or split_part(receipt_path, '/', 1) = trip_id::text)
+);
+create index if not exists bills_trip_idx on public.bills(trip_id);
+alter table public.bills enable row level security;
+alter table public.bills replica identity full;
+
+create table if not exists public.bill_items (
+  id        uuid primary key default gen_random_uuid(),
+  bill_id   uuid not null references public.bills(id) on delete cascade,
+  trip_id   uuid not null references public.trips(id) on delete cascade,
+  position  integer not null default 0,
+  name      text,
+  name_th   text,
+  quantity  numeric,
+  amount    numeric not null check (amount > 0),  -- bill currency; a discount is stored positive
+  discount  boolean not null default false,
+  pieces    integer not null default 1 check (pieces between 1 and 30)
+);
+create index if not exists bill_items_bill_idx on public.bill_items(bill_id);
+alter table public.bill_items enable row level security;
+alter table public.bill_items replica identity full;
+
+-- who had a line (or one piece of a split line); several people on one piece share it
+create table if not exists public.bill_claims (
+  item_id   uuid not null references public.bill_items(id) on delete cascade,
+  piece     integer not null check (piece >= 0),
+  member_id uuid not null references public.trip_members(id) on delete cascade,
+  trip_id   uuid not null references public.trips(id) on delete cascade,
+  primary key (item_id, piece, member_id)
+);
+create index if not exists bill_claims_trip_idx on public.bill_claims(trip_id);
+alter table public.bill_claims enable row level security;
+alter table public.bill_claims replica identity full;
+
+-- the payer or the trip owner
+create or replace function public.can_edit_bill(b uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.bills x
+    left join public.trip_members pm on pm.id = x.paid_by_member_id
+    where x.id = b and (pm.user_id = auth.uid() or public.is_trip_owner(x.trip_id))
+  );
+$$;
+
+drop policy if exists "bills_read"        on public.bills;
+drop policy if exists "bills_delete"      on public.bills;
+drop policy if exists "bill_items_read"   on public.bill_items;
+drop policy if exists "bill_claims_read"  on public.bill_claims;
+create policy "bills_read"       on public.bills       for select using (public.is_trip_member(trip_id));
+create policy "bills_delete"     on public.bills       for delete using (public.can_edit_bill(id));
+create policy "bill_items_read"  on public.bill_items  for select using (public.is_trip_member(trip_id));
+create policy "bill_claims_read" on public.bill_claims for select using (public.is_trip_member(trip_id));
+-- every write goes through the functions below
+
+-- Save a scanned bill for friends to pick from; the caller is the one who paid.
+-- p_items: [{ name, name_th, quantity, amount, discount, pieces }]
+create or replace function public.create_bill(
+  p_trip uuid, p_store text, p_bill_date date, p_currency text, p_rate numeric,
+  p_total numeric, p_icon text, p_scan jsonb, p_items jsonb
+) returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid;
+  v_bill uuid;
+  r jsonb;
+  i integer := 0;
+begin
+  select id into v_me from public.trip_members where trip_id = p_trip and user_id = auth.uid();
+  if v_me is null then raise exception 'not a member of this trip'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'a bill needs at least one item';
+  end if;
+  if jsonb_array_length(p_items) > 200 then raise exception 'too many items'; end if;
+  if coalesce(p_total, 0) <= 0 then raise exception 'the bill total must be greater than zero'; end if;
+
+  insert into public.bills (trip_id, paid_by_member_id, store, bill_date, currency, rate, total, icon, scan)
+  values (p_trip, v_me, left(nullif(trim(p_store), ''), 120), p_bill_date, upper(left(coalesce(p_currency, 'THB'), 3)),
+          nullif(p_rate, 0), p_total, left(p_icon, 16), p_scan)
+  returning id into v_bill;
+
+  for r in select * from jsonb_array_elements(p_items) loop
+    insert into public.bill_items (bill_id, trip_id, position, name, name_th, quantity, amount, discount, pieces)
+    values (v_bill, p_trip, i, left(r->>'name', 200), left(r->>'name_th', 200), (r->>'quantity')::numeric,
+            abs((r->>'amount')::numeric), coalesce((r->>'discount')::boolean, false),
+            greatest(1, least(30, coalesce((r->>'pieces')::integer, 1))));
+    i := i + 1;
+  end loop;
+  return v_bill;
+end;
+$$;
+
+create or replace function public.set_bill_receipt(p_bill uuid, p_path text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_edit_bill(p_bill) then raise exception 'only the payer or the trip owner can change this bill'; end if;
+  update public.bills set receipt_path = nullif(p_path, '') where id = p_bill;
+end;
+$$;
+
+-- Tick / untick who had one piece of a line. Anyone on the trip ticks themselves;
+-- the payer and the trip owner can tick anyone (e.g. a friend without an account).
+create or replace function public.set_bill_claim(p_item uuid, p_piece integer, p_member uuid, p_on boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  it public.bill_items%rowtype;
+  v_member_user uuid;
+begin
+  select * into it from public.bill_items where id = p_item;
+  if it.id is null then raise exception 'item not found'; end if;
+  if it.discount then raise exception 'a discount is shared out automatically'; end if;
+  if p_piece is null or p_piece < 0 or p_piece >= it.pieces then raise exception 'no such piece'; end if;
+  select user_id into v_member_user from public.trip_members where id = p_member and trip_id = it.trip_id;
+  if not found then raise exception 'that person is not in this trip'; end if;
+  if not public.is_trip_member(it.trip_id) then raise exception 'not a member of this trip'; end if;
+  if v_member_user is distinct from auth.uid() and not public.can_edit_bill(it.bill_id) then
+    raise exception 'you can only pick for yourself';
+  end if;
+
+  if p_on then
+    insert into public.bill_claims (item_id, piece, member_id, trip_id)
+    values (p_item, p_piece, p_member, it.trip_id)
+    on conflict do nothing;
+  else
+    delete from public.bill_claims where item_id = p_item and piece = p_piece and member_id = p_member;
+  end if;
+end;
+$$;
+
+-- Split a line into pieces (2 people, 3 of the same thing). Anyone on the trip;
+-- picks on pieces that no longer exist are dropped.
+create or replace function public.set_bill_item_pieces(p_item uuid, p_pieces integer)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  it public.bill_items%rowtype;
+begin
+  select * into it from public.bill_items where id = p_item;
+  if it.id is null then raise exception 'item not found'; end if;
+  if not public.is_trip_member(it.trip_id) then raise exception 'not a member of this trip'; end if;
+  if it.discount then raise exception 'a discount cannot be split'; end if;
+  if p_pieces is null or p_pieces < 1 or p_pieces > 30 then raise exception 'between 1 and 30 pieces'; end if;
+  update public.bill_items set pieces = p_pieces where id = p_item;
+  delete from public.bill_claims where item_id = p_item and piece >= p_pieces;
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+--  join / leave an evenly split expense yourself
+--  Only while the split is even (shares differ by at most 1 satang) and nothing
+--  has been paid on it yet; the payer always stays in. The total is shared again
+--  evenly, the odd satang going to the payer first.
+-- ----------------------------------------------------------------------------
+create or replace function public.set_my_share(p_expense uuid, p_in boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  e public.expenses%rowtype;
+  v_me uuid;
+  v_n integer;
+  v_spread integer;
+  v_has boolean;
+  v_base integer;
+  v_rem integer;
+begin
+  select * into e from public.expenses where id = p_expense for update;
+  if e.id is null then raise exception 'expense not found'; end if;
+  select id into v_me from public.trip_members where trip_id = e.trip_id and user_id = auth.uid();
+  if v_me is null then raise exception 'not a member of this trip'; end if;
+  if v_me = e.paid_by_member_id and not p_in then raise exception 'the payer stays in their own expense'; end if;
+  if exists (
+    select 1 from public.share_payments p join public.expense_shares s on s.id = p.share_id
+    where s.expense_id = p_expense
+  ) then
+    raise exception 'someone has already paid on this item, so ask the payer to change it';
+  end if;
+
+  select count(*), coalesce(max(amount_cents) - min(amount_cents), 0) into v_n, v_spread
+  from public.expense_shares where expense_id = p_expense;
+  if v_n = 0 or v_spread > 1 then raise exception 'this item is not split evenly, so ask the payer to change it'; end if;
+
+  v_has := exists (select 1 from public.expense_shares where expense_id = p_expense and member_id = v_me);
+  if v_has = p_in then return; end if;
+  if p_in then
+    insert into public.expense_shares (expense_id, member_id, amount_cents) values (p_expense, v_me, 0);
+  else
+    if v_n = 1 then raise exception 'someone has to stay on this item'; end if;
+    delete from public.expense_shares where expense_id = p_expense and member_id = v_me;
+  end if;
+
+  select count(*) into v_n from public.expense_shares where expense_id = p_expense;
+  v_base := e.amount_cents / v_n;
+  v_rem  := e.amount_cents - v_base * v_n;
+  update public.expense_shares s
+  set amount_cents = v_base + case when o.rn <= v_rem then 1 else 0 end
+  from (
+    select id, row_number() over (order by (member_id = e.paid_by_member_id) desc, member_id) as rn
+    from public.expense_shares where expense_id = p_expense
+  ) o
+  where s.id = o.id;
+end;
+$$;
+
+revoke execute on function public.create_bill(uuid, text, date, text, numeric, numeric, text, jsonb, jsonb) from public, anon;
+revoke execute on function public.set_bill_receipt(uuid, text)                   from public, anon;
+revoke execute on function public.set_bill_claim(uuid, integer, uuid, boolean)   from public, anon;
+revoke execute on function public.set_bill_item_pieces(uuid, integer)            from public, anon;
+revoke execute on function public.set_my_share(uuid, boolean)                    from public, anon;
+grant execute on function public.create_bill(uuid, text, date, text, numeric, numeric, text, jsonb, jsonb) to authenticated;
+grant execute on function public.set_bill_receipt(uuid, text)                    to authenticated;
+grant execute on function public.set_bill_claim(uuid, integer, uuid, boolean)    to authenticated;
+grant execute on function public.set_bill_item_pieces(uuid, integer)             to authenticated;
+grant execute on function public.set_my_share(uuid, boolean)                     to authenticated;
+
+
+-- ============================================================================
 --  realtime  (so open tabs update live)
 -- ============================================================================
 do $$
@@ -1144,4 +1375,7 @@ begin
   begin execute 'alter publication supabase_realtime add table public.trip_pins';      exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.pin_files';      exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.trip_join_requests'; exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.bills';          exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.bill_items';     exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.bill_claims';    exception when duplicate_object then null; end;
 end $$;

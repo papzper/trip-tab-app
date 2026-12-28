@@ -50,7 +50,8 @@ export default function ExpenseForm({ members, userId, currency, colorOf, payerN
   )
   // the trip owner may record an expense on behalf of whoever actually paid
   const viewerMemberId = members.find((m) => m.user_id === userId)?.id || ''
-  const [payerId, setPayerId] = useState(viewerMemberId)
+  // an open bill being closed keeps whoever paid it
+  const [payerId, setPayerId] = useState(pre?.paidBy || viewerMemberId)
   const [iconOpen, setIconOpen] = useState(false)
   const [payMethod, setPayMethod] = useState(initial?.pay_method || 'cash')
   const [cardName, setCardName] = useState(tidyCard(initial?.card_name))

@@ -57,7 +57,9 @@ function Stepper({ step }) {
 // The dedicated "photograph a bill" journey:
 //   1 shoot -> (reading) -> 2 who had what -> 3 confirm amounts -> the usual expense form.
 // resume: the state handed back with onDone, to come back and edit from step 2.
-export default function ScanBillFlow({ tripId, members, nameOf, colorOf, currency, resume, onDone, onManual }) {
+// onSaveOpen(state): save the bill for friends to pick their own items (absent when
+// closing such a bill, or when the database doesn't have open bills yet).
+export default function ScanBillFlow({ tripId, members, nameOf, colorOf, currency, resume, onDone, onManual, onSaveOpen }) {
   const [step, setStep] = useState(resume ? 'assign' : 'shoot')
   const [photo, setPhoto] = useState(resume?.photo || null) // object URL of the bill photo
   const [scan, setScan] = useState(resume?.scan || null) // { bill, fx }
@@ -106,7 +108,7 @@ export default function ScanBillFlow({ tripId, members, nameOf, colorOf, currenc
 
   function finish(payload) {
     handedOff.current = true
-    onDone(payload, { photo, scan, draft })
+    onDone(payload, { photo, scan, draft, bill: resume?.bill || null })
   }
 
   return (
@@ -177,6 +179,8 @@ export default function ScanBillFlow({ tripId, members, nameOf, colorOf, currenc
           currency={currency}
           onBack={() => setStep('shoot')}
           onNext={() => setStep('confirm')}
+          closing={!!resume?.bill}
+          onSaveOpen={onSaveOpen ? () => onSaveOpen({ scan, draft }) : null}
         />
       )}
 
@@ -198,7 +202,9 @@ export default function ScanBillFlow({ tripId, members, nameOf, colorOf, currenc
   )
 }
 
-function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf, currency, onBack, onNext }) {
+function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf, currency, onBack, onNext, onSaveOpen, closing }) {
+  const [openProblem, setOpenProblem] = useState(null)
+  const [saving, setSaving] = useState(false)
   const [showPhoto, setShowPhoto] = useState(false)
   const [tried, setTried] = useState(false) // pressed next: show what is still missing
   const ev = useMemo(() => evaluateDraft(draft, fx), [draft, fx])
@@ -249,11 +255,34 @@ function AssignStep({ bill, fx, photo, draft, setDraft, members, nameOf, colorOf
     else onNext()
   }
 
+  // who had what can wait; the bill itself (items, rate, total) has to be right
+  async function saveOpen() {
+    const problem = !goods.length ? 'noItems' : !ev.same && !(ev.rate > 0) ? 'rate' : !(ev.total > 0) ? 'total' : null
+    setOpenProblem(problem)
+    if (problem) return
+    setSaving(true)
+    const ok = await onSaveOpen()
+    setSaving(false)
+    if (!ok) setOpenProblem(null)
+  }
+
   const gap = ev.result.gap || 0
 
   return (
     <div className="scan-assign">
-      <p className="scan-lede">{T.scanAssignLede}</p>
+      <p className="scan-lede">{closing ? T.billCloseLede : T.scanAssignLede}</p>
+      {onSaveOpen && !closing && (
+        <div className="scan-later">
+          <div>
+            <strong>{T.billLaterTitle}</strong>
+            <span>{T.billLaterHint}</span>
+          </div>
+          <button type="button" className="btn" disabled={saving} onClick={saveOpen}>
+            {saving ? T.paySaving : T.billLaterBtn}
+          </button>
+          {openProblem && <div className="remainder off">{T.scanProblem[openProblem]}</div>}
+        </div>
+      )}
 
       <div className="scan-billhead">
         {photo && (

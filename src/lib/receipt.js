@@ -151,6 +151,38 @@ export function draftFromScan(bill, fx, startWith) {
 
 // How many pieces to offer when a line is split: the printed count, or 2 to start from
 // when the bill shows one (or a weight).
+// An open bill from the database (bills + bill_items + bill_claims) as the same
+// draft the scan journey edits, so closing it reuses that journey.
+// -> { scan: { bill, fx }, draft }
+export function draftFromBill(b, tripCurrency) {
+  const fx = b.scan?.fx || { from: b.currency, to: tripCurrency, rate: b.rate ? Number(b.rate) : null }
+  const bill = b.scan?.bill || { store_name: b.store, date: b.bill_date, items: [] }
+  const items = [...(b.items || [])]
+    .sort((x, y) => x.position - y.position)
+    .map((it) => ({
+      key: it.id,
+      id: it.id,
+      discount: it.discount,
+      name: it.name,
+      name_th: it.name_th,
+      quantity: it.quantity == null ? null : Number(it.quantity),
+      amount: String(Number(it.amount)),
+      pieces: Array.from({ length: it.discount ? 1 : it.pieces }, (_, i) =>
+        new Set((it.claims || []).filter((c) => c.piece === i).map((c) => c.member_id))
+      )
+    }))
+  const same = fx.from === fx.to
+  return {
+    scan: { bill, fx },
+    draft: {
+      store: b.store || '',
+      rate: b.rate ? String(Number(b.rate)) : same ? '1' : '',
+      total: String(Number(b.total)),
+      items
+    }
+  }
+}
+
 export function countOf(it) {
   const q = it.quantity
   return Number.isInteger(q) && q > 1 ? Math.min(q, MAX_PIECES) : 2

@@ -9,7 +9,7 @@ import TopBar from '../components/TopBar.jsx'
 import TripSwitcher from '../components/TripSwitcher.jsx'
 import Modal from '../components/Modal.jsx'
 import { compressImage } from '../lib/payments'
-import { toJpeg } from '../lib/receipt'
+import { CATEGORY_ICON, toJpeg } from '../lib/receipt'
 import { useMyCards, hasCard } from '../lib/cards'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
@@ -67,10 +67,12 @@ export default function Home() {
     setDetailLoading(true)
     const expenseQuery = (cols) =>
       supabase.from('expenses').select(cols).eq('trip_id', id).order('spent_on', { ascending: true })
-    const [tripRes, membersRes, withPayments] = await Promise.all([
+    const [tripRes, membersRes, withPayments, billsRes] = await Promise.all([
       supabase.from('trips').select('*').eq('id', id).maybeSingle(),
       supabase.from('trip_members').select('*').eq('trip_id', id).order('created_at', { ascending: true }),
-      expenseQuery('*, shares:expense_shares(*, payments:share_payments(*))')
+      expenseQuery('*, shares:expense_shares(*, payments:share_payments(*))'),
+      // open bills friends pick items from; an error means the tables aren't there yet
+      supabase.from('bills').select('*, items:bill_items(*, claims:bill_claims(*))').eq('trip_id', id).order('created_at', { ascending: true })
     ])
     // schema.sql not re-run yet -> no share_payments table: fall back to the old shape
     let expensesRes = withPayments
@@ -86,7 +88,9 @@ export default function Home() {
       trip: tripRes.data,
       members: membersRes.data || [],
       expenses: expensesRes.data || [],
-      paymentsReady
+      paymentsReady,
+      bills: billsRes.error ? [] : billsRes.data || [],
+      billsReady: !billsRes.error
     })
   }, [])
 
@@ -187,6 +191,7 @@ export default function Home() {
 
   // live updates + refresh when the tab regains focus
   const paymentsReady = !!detail?.paymentsReady
+  const billsReady = !!detail?.billsReady
   useEffect(() => {
     if (!selectedId) return
     const refresh = () => {
@@ -203,6 +208,11 @@ export default function Home() {
     if (paymentsReady) {
       channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'share_payments' }, refresh)
     }
+    if (billsReady) {
+      for (const table of ['bills', 'bill_items', 'bill_claims']) {
+        channel = channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: 'trip_id=eq.' + selectedId }, refresh)
+      }
+    }
     if (requestsReady) {
       channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'trip_join_requests', filter: 'trip_id=eq.' + selectedId }, () => loadJoinRequests())
     }
@@ -213,7 +223,7 @@ export default function Home() {
       supabase.removeChannel(channel)
       window.removeEventListener('focus', onFocus)
     }
-  }, [selectedId, paymentsReady, requestsReady, loadDetail, loadTrips, loadJoinRequests])
+  }, [selectedId, paymentsReady, billsReady, requestsReady, loadDetail, loadTrips, loadJoinRequests])
 
   function select(id) {
     setParams(id ? { trip: id } : {}, { replace: true })
@@ -292,11 +302,125 @@ export default function Home() {
       p_shares: payload.shares,
       p_paid_by: payload.paidBy || myMemberId
     })
-    if (error) return fail(error)
+    if (error) {
+      fail(error)
+      return null
+    }
     if (newId) await saveExtras(newId, payload)
-    const receiptOk = newId && payload.receipt ? await saveReceipt(newId, payload.receipt, null, T.errReceiptUpload) : true
+    let receiptOk = true
+    if (newId && payload.receipt) receiptOk = await saveReceipt(newId, payload.receipt, null, T.errReceiptUpload)
+    // a closed open bill: its photo is already uploaded, just point at it
+    else if (newId && payload.receiptPath) await supabase.from('expenses').update({ receipt_path: payload.receiptPath }).eq('id', newId)
     await loadDetail(selectedId)
-    if (receiptOk) toast(T.tItemAdded)
+    if (receiptOk && !payload.quiet) toast(T.tItemAdded)
+    return newId
+  }
+
+  // ---- open bills: scanned, saved without picks, friends tick their own items ----
+  async function createBill({ scan, draft, jpeg }) {
+    const { bill, fx } = scan
+    const same = fx.from === fx.to
+    const { data: billId, error } = await supabase.rpc('create_bill', {
+      p_trip: selectedId,
+      p_store: draft.store.trim() || bill.store_name || T.scanDefaultName,
+      p_bill_date: /^\d{4}-\d{2}-\d{2}$/.test(bill.date || '') ? bill.date : null,
+      p_currency: fx.from,
+      p_rate: same ? 1 : parseFloat(draft.rate) || null,
+      p_total: parseFloat(draft.total) || 0,
+      p_icon: CATEGORY_ICON[bill.category] || CATEGORY_ICON.other,
+      p_scan: { bill, fx },
+      p_items: draft.items.map((it) => ({
+        name: it.name,
+        name_th: it.name_th,
+        quantity: it.quantity,
+        amount: Math.abs(parseFloat(it.amount) || 0),
+        discount: !!it.discount,
+        pieces: it.discount ? 1 : it.pieces.length
+      }))
+    })
+    if (error) {
+      fail(error)
+      return false
+    }
+    if (jpeg) {
+      const path = selectedId + '/receipts/bill-' + billId + '-' + crypto.randomUUID().slice(0, 8) + '.jpg'
+      const up = await supabase.storage.from('slips').upload(path, jpeg, { contentType: 'image/jpeg', upsert: false })
+      if (!up.error) {
+        const { error: e2 } = await supabase.rpc('set_bill_receipt', { p_bill: billId, p_path: path })
+        if (e2) removeSlipFile(path)
+      }
+    }
+    await loadDetail(selectedId)
+    toast(T.tBillSaved)
+    return true
+  }
+
+  // optimistic: the tick shows at once, and is put back if the database refuses
+  function patchBills(fn) {
+    setDetail((d) => (d ? { ...d, bills: fn(d.bills || []) } : d))
+  }
+  async function setBillClaim(item, piece, memberId, on) {
+    patchBills((bills) =>
+      bills.map((b) => ({
+        ...b,
+        items: b.items.map((it) =>
+          it.id !== item.id
+            ? it
+            : {
+                ...it,
+                claims: on
+                  ? [...it.claims.filter((c) => !(c.piece === piece && c.member_id === memberId)), { item_id: it.id, piece, member_id: memberId, trip_id: it.trip_id }]
+                  : it.claims.filter((c) => !(c.piece === piece && c.member_id === memberId))
+              }
+        )
+      }))
+    )
+    const { error } = await supabase.rpc('set_bill_claim', { p_item: item.id, p_piece: piece, p_member: memberId, p_on: on })
+    if (error) {
+      fail(error)
+      loadDetail(selectedId)
+    }
+  }
+  async function setBillPieces(item, n) {
+    patchBills((bills) =>
+      bills.map((b) => ({
+        ...b,
+        items: b.items.map((it) => (it.id !== item.id ? it : { ...it, pieces: n, claims: it.claims.filter((c) => c.piece < n) }))
+      }))
+    )
+    const { error } = await supabase.rpc('set_bill_item_pieces', { p_item: item.id, p_pieces: n })
+    if (error) {
+      fail(error)
+      loadDetail(selectedId)
+    }
+  }
+  async function deleteBill(bill) {
+    const { error } = await supabase.from('bills').delete().eq('id', bill.id)
+    if (error) return fail(error)
+    removeSlipFile(bill.receipt_path)
+    await loadDetail(selectedId)
+    toast(T.tBillDeleted)
+  }
+  // the payer (or owner) went through the scan journey with everyone's picks:
+  // save the expense with the bill's photo, then the bill is done
+  async function closeBill(payload, bill) {
+    const newId = await addExpense({ ...payload, receiptPath: bill.receipt_path, quiet: true })
+    if (!newId) return
+    const { error } = await supabase.from('bills').delete().eq('id', bill.id)
+    if (error) fail(error)
+    await loadDetail(selectedId)
+    toast(T.tBillClosed)
+  }
+
+  // join / leave an evenly split expense yourself
+  async function setMyShare(expense, on) {
+    const { error } = await supabase.rpc('set_my_share', { p_expense: expense.id, p_in: on })
+    if (error) {
+      if (error.code === 'PGRST202') return toast(T.warnBillsOff, true)
+      return fail(error)
+    }
+    await loadDetail(selectedId)
+    toast(on ? T.tJoinedItem : T.tLeftItem)
   }
 
   // The photo of a bill, kept in the private 'slips' bucket under <trip>/receipts/
@@ -630,6 +754,14 @@ export default function Home() {
             onAddMember={addMember}
             onRemoveMember={removeMember}
             onAddExpense={addExpense}
+            bills={detail.bills || []}
+            billsReady={!!detail.billsReady}
+            onCreateBill={createBill}
+            onBillClaim={setBillClaim}
+            onBillPieces={setBillPieces}
+            onDeleteBill={deleteBill}
+            onCloseBill={closeBill}
+            onSetMyShare={setMyShare}
             onUpdateExpense={updateExpense}
             onDeleteExpense={deleteExpense}
             onCardPaid={setCardPaid}
