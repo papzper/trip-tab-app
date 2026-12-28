@@ -9,7 +9,7 @@ import TopBar from '../components/TopBar.jsx'
 import TripSwitcher from '../components/TripSwitcher.jsx'
 import Modal from '../components/Modal.jsx'
 import { compressImage } from '../lib/payments'
-import { CATEGORY_ICON, toJpeg } from '../lib/receipt'
+import { CATEGORY_ICON, MAX_PIECES, toJpeg } from '../lib/receipt'
 import { useMyCards, hasCard } from '../lib/cards'
 
 const CURRENCIES = ['THB', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'MYR', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'IDR', 'PHP', 'INR', 'CHF', 'CAD']
@@ -335,7 +335,8 @@ export default function Home() {
         quantity: it.quantity,
         amount: Math.abs(parseFloat(it.amount) || 0),
         discount: !!it.discount,
-        pieces: it.discount ? 1 : it.pieces.length
+        // "3 beers" is saved as 3 pieces, so friends only tick, never split
+        pieces: it.discount ? 1 : it.pieces.length > 1 ? it.pieces.length : Number.isInteger(it.quantity) && it.quantity > 1 ? Math.min(it.quantity, MAX_PIECES) : 1
       }))
     })
     if (error) {
@@ -401,7 +402,7 @@ export default function Home() {
     await loadDetail(selectedId)
     toast(T.tBillDeleted)
   }
-  // the payer (or owner) went through the scan journey with everyone's picks:
+  // whoever scanned the bill went through the scan journey with everyone's picks:
   // save the expense with the bill's photo, then the bill is done
   async function closeBill(payload, bill) {
     const newId = await addExpense({ ...payload, receiptPath: bill.receipt_path, quiet: true })

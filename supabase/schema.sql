@@ -1132,8 +1132,9 @@ grant  execute on function public.claim_receipt_scan(uuid) to authenticated;
 
 -- ============================================================================
 --  open bills  (a scanned bill whose items friends pick for themselves)
---  The payer scans, saves the bill without saying who had what, and everyone on
---  the trip ticks their own items. The payer (or the trip owner) then closes it:
+--  Someone scans, saves the bill without saying who had what, and everyone on
+--  the trip ticks their own items. Only whoever scanned it can tick for others,
+--  split lines, change the photo, delete it, or close it:
 --  the app turns the picks into a normal expense and deletes the bill.
 -- ============================================================================
 create table if not exists public.bills (
@@ -1184,14 +1185,10 @@ create index if not exists bill_claims_trip_idx on public.bill_claims(trip_id);
 alter table public.bill_claims enable row level security;
 alter table public.bill_claims replica identity full;
 
--- the payer or the trip owner
+-- only whoever scanned / created the bill: everyone else just picks their items
 create or replace function public.can_edit_bill(b uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.bills x
-    left join public.trip_members pm on pm.id = x.paid_by_member_id
-    where x.id = b and (pm.user_id = auth.uid() or public.is_trip_owner(x.trip_id))
-  );
+  select exists (select 1 from public.bills x where x.id = b and x.created_by = auth.uid());
 $$;
 
 drop policy if exists "bills_read"        on public.bills;
@@ -1243,13 +1240,13 @@ $$;
 create or replace function public.set_bill_receipt(p_bill uuid, p_path text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if not public.can_edit_bill(p_bill) then raise exception 'only the payer or the trip owner can change this bill'; end if;
+  if not public.can_edit_bill(p_bill) then raise exception 'only whoever scanned the bill can change it'; end if;
   update public.bills set receipt_path = nullif(p_path, '') where id = p_bill;
 end;
 $$;
 
 -- Tick / untick who had one piece of a line. Anyone on the trip ticks themselves;
--- the payer and the trip owner can tick anyone (e.g. a friend without an account).
+-- whoever scanned the bill can tick anyone (e.g. a friend without an account).
 create or replace function public.set_bill_claim(p_item uuid, p_piece integer, p_member uuid, p_on boolean)
 returns void language plpgsql security definer set search_path = public as $$
 declare
@@ -1277,7 +1274,7 @@ begin
 end;
 $$;
 
--- Split a line into pieces (2 people, 3 of the same thing). Anyone on the trip;
+-- Split a line into pieces (2 people, 3 of the same thing). Whoever scanned it;
 -- picks on pieces that no longer exist are dropped.
 create or replace function public.set_bill_item_pieces(p_item uuid, p_pieces integer)
 returns void language plpgsql security definer set search_path = public as $$
@@ -1287,6 +1284,7 @@ begin
   select * into it from public.bill_items where id = p_item;
   if it.id is null then raise exception 'item not found'; end if;
   if not public.is_trip_member(it.trip_id) then raise exception 'not a member of this trip'; end if;
+  if not public.can_edit_bill(it.bill_id) then raise exception 'only whoever scanned the bill can change it'; end if;
   if it.discount then raise exception 'a discount cannot be split'; end if;
   if p_pieces is null or p_pieces < 1 or p_pieces > 30 then raise exception 'between 1 and 30 pieces'; end if;
   update public.bill_items set pieces = p_pieces where id = p_item;

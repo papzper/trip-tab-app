@@ -4429,3 +4429,8 @@ strong.scan-conv {
   border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
   border-radius: var(--radius);
 }
+
+.scan-piece-count {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}

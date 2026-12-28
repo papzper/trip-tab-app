@@ -267,7 +267,7 @@ export default function TripView({
   const openBill = billId ? bills.find((b) => b.id === billId) || null : null
   // bills the viewer hasn't ticked anything on yet
   const billsForMe = viewerMember ? bills.filter((b) => !(b.items || []).some((it) => (it.claims || []).some((c) => c.member_id === viewerId))) : []
-  // the payer (or owner) goes through the scan journey with everyone's picks, then the expense form
+  // whoever scanned the bill goes through the scan journey with everyone's picks, then the expense form
   function startClose(bill, photo) {
     const { scan, draft } = draftFromBill(bill, cur)
     setBillId(null)
@@ -874,7 +874,7 @@ export default function TripView({
           bill={openBill}
           members={members}
           viewerId={viewerId}
-          canManage={ownerView || openBill.paid_by_member_id === viewerId}
+          canManage={openBill.created_by === userId}
           nameOf={nameOf}
           colorOf={colorOf}
           currency={cur}
