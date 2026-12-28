@@ -119,3 +119,86 @@ export function pairOf(expenses, events, a, b) {
   const now = start - steps.reduce((t, x) => t + x.effect, 0)
   return { theyOwe, youOwe, start, steps, now }
 }
+
+// The real money between each two people, every payment added up; money both
+// ways between the same two shows as one arrow. For the report's diagram.
+export function realFlows(events) {
+  const m = new Map()
+  const add = (from, to, amt) => {
+    if (amt > 0) m.set(from + '|' + to, (m.get(from + '|' + to) || 0) + amt)
+  }
+  for (const ev of events) {
+    if (ev.kind === 'transfer') add(ev.from, ev.to, ev.amount)
+    else if (ev.kind === 'mixed') {
+      const senders = Object.keys(ev.out).filter((id) => ev.out[id] > 0)
+      const receivers = Object.keys(ev.out).filter((id) => ev.out[id] < 0)
+      if (receivers.length === 1) senders.forEach((f) => add(f, receivers[0], ev.out[f]))
+      else if (senders.length === 1) receivers.forEach((t) => add(senders[0], t, -ev.out[t]))
+      else ev.rows.forEach((r) => add(r.from, r.to, r.p.amount_cents))
+    }
+  }
+  const out = []
+  const seen = new Set()
+  for (const [k, v] of m) {
+    const [a, b] = k.split('|')
+    const pair = a < b ? a + '|' + b : b + '|' + a
+    if (seen.has(pair)) continue
+    seen.add(pair)
+    const n = v - (m.get(b + '|' + a) || 0)
+    if (n > 0) out.push({ from: a, to: b, amount: n })
+    else if (n < 0) out.push({ from: b, to: a, amount: -n })
+  }
+  return out.sort((x, y) => y.amount - x.amount)
+}
+
+// Debts that were cleared without being paid to that person directly, so the
+// real transfers don't match who owed whom. Each note, in the order it happened:
+//  via:   payer owed `owed`, sent it on to `to` instead, and `to` took it off what `owed` owed them
+//  back:  `a` owed `b`, taken off what `b` sent `a`
+//  cycle: debts going round (or two people owing each other) cancelled, no money
+//  more:  anything else a transfer cleared besides its own pair
+// legs carry the items they came from: { from, to, amount, items: [description] }
+export function routeNotes(events) {
+  const notes = []
+  for (const ev of events) {
+    const legs = legsOfRows(ev.rows)
+    if (ev.kind === 'offset') {
+      if (legs.length) notes.push({ kind: 'cycle', legs, when: ev.when })
+      continue
+    }
+    if (ev.kind !== 'transfer') continue
+    const X = ev.from
+    const Y = ev.to
+    const left = legs.filter((l) => !(l.from === X && l.to === Y)).map((l) => ({ ...l }))
+    for (const o of left) {
+      if (o.from !== X || o.to === Y || !o.amount) continue
+      const i = left.find((l) => l.from === o.to && l.to === Y && l.amount > 0)
+      if (!i) continue
+      const amount = Math.min(o.amount, i.amount)
+      notes.push({ kind: 'via', payer: X, owed: o.to, to: Y, amount, items: o.items, when: ev.when })
+      o.amount -= amount
+      i.amount -= amount
+    }
+    for (const b of left) {
+      if (b.from === Y && b.to === X && b.amount) {
+        notes.push({ kind: 'back', a: Y, b: X, amount: b.amount, items: b.items, when: ev.when })
+        b.amount = 0
+      }
+    }
+    const rest = left.filter((l) => l.amount > 0)
+    if (rest.length) notes.push({ kind: 'more', from: X, to: Y, legs: rest, when: ev.when })
+  }
+  return notes
+}
+
+function legsOfRows(rows) {
+  const legs = new Map()
+  for (const r of rows) {
+    const k = r.from + '|' + r.to
+    const l = legs.get(k) || { from: r.from, to: r.to, amount: 0, items: [] }
+    l.amount += r.p.amount_cents
+    if (r.e.description && !l.items.includes(r.e.description)) l.items.push(r.e.description)
+    legs.set(k, l)
+  }
+  return [...legs.values()]
+}

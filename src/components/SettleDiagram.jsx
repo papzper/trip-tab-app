@@ -137,9 +137,12 @@ function spreadTags(tags) {
   return tags
 }
 
-export default function SettleDiagram({ expenses, transfers, members, viewerId, nameOf, colorOf, currency }) {
+// real: the report's version. "transfers" are then the money that actually moved,
+// the tabs read "ตอนเริ่ม / โอนจริง", it opens on the start, and the names in the
+// second view show what each person really sent or got.
+export default function SettleDiagram({ expenses, transfers, members, viewerId, nameOf, colorOf, currency, real = false }) {
   const before = useMemo(() => pairNets(expenses), [expenses])
-  const [view, setView] = useState('after')
+  const [view, setView] = useState(real ? 'before' : 'after')
   const [focus, setFocus] = useState(null)
   const byId = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
 
@@ -161,11 +164,19 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
       .sort((a, b) => (a === viewerId ? -1 : b === viewerId ? 1 : 0))
   }, [before, members, viewerId])
 
+  // in the report's second view: what each person really sent (-) or got (+)
+  const moved = {}
+  if (real) transfers.forEach((t) => {
+    moved[t.from] = (moved[t.from] || 0) - t.amount
+    moved[t.to] = (moved[t.to] || 0) + t.amount
+  })
+
   if (circleIds.length < 2 || !before.length) return null
   const same = before.length === transfers.length && before.every((b) => transfers.some((t) => t.from === b.from && t.to === b.to && t.amount === b.amount))
   const showBefore = view === 'before' || same || !transfers.length
   const shown = showBefore ? before : transfers
-  const { pos, edge } = showBefore ? circleLayout(circleIds) : columnLayout(transfers, net, viewerId)
+  const nodeNet = real && !showBefore ? moved : net
+  const { pos, edge } = showBefore ? circleLayout(circleIds) : columnLayout(transfers, nodeNet, viewerId)
   const ids = Object.keys(pos)
   // with many people round the circle, names only: the nets are in the other view
   const compact = showBefore && ids.length > 4
@@ -207,10 +218,10 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
       {!same && transfers.length > 0 && (
         <div className="sdg-tabs" role="tablist" aria-label={T.diagramTitle}>
           <button type="button" role="tab" aria-selected={view === 'before'} className={view === 'before' ? 'on' : ''} onClick={() => setView('before')}>
-            {T.diagramBefore(before.length)}
+            {real ? T.diagramStart : T.diagramBefore(before.length)}
           </button>
           <button type="button" role="tab" aria-selected={view === 'after'} className={view === 'after' ? 'on' : ''} onClick={() => setView('after')}>
-            {T.diagramAfter(transfers.length)}
+            {real ? T.diagramReal : T.diagramAfter(transfers.length)}
           </button>
         </div>
       )}
@@ -228,10 +239,10 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
         {!showBefore && (
           <>
             <text x={62} y={top + 4} className="sdg-col" textAnchor="middle" dominantBaseline="hanging">
-              {T.diagramColPay}
+              {real ? T.diagramColSent : T.diagramColPay}
             </text>
             <text x={W - 62} y={top + 4} className="sdg-col" textAnchor="middle" dominantBaseline="hanging">
-              {T.diagramColGet}
+              {real ? T.diagramColGot : T.diagramColGet}
             </text>
           </>
         )}
@@ -249,7 +260,7 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
         {ids.map((id) => {
           const p = pos[id]
           const m = byId[id]
-          const n = net[id] || 0
+          const n = nodeNet[id] || 0
           return (
             <g
               key={id}
@@ -275,7 +286,17 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
               </text>
               {!compact && (
                 <text x={p.x} y={p.above ? p.y - R - 7 : p.y + R + 31} className={'sdg-net' + (n > 0 ? ' is-in' : n < 0 ? ' is-out' : '')} textAnchor="middle">
-                  {n > 0 ? T.diagramGets(money(n, currency)) : n < 0 ? T.diagramPays(money(-n, currency)) : T.diagramEven}
+                  {real && !showBefore
+                    ? n > 0
+                      ? T.diagramGot(money(n, currency))
+                      : n < 0
+                        ? T.diagramSent(money(-n, currency))
+                        : T.diagramEven
+                    : n > 0
+                      ? T.diagramGets(money(n, currency))
+                      : n < 0
+                        ? T.diagramPays(money(-n, currency))
+                        : T.diagramEven}
                 </text>
               )}
             </g>
@@ -294,7 +315,17 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
       </svg>
 
       <p className="sdg-note">
-        {busy ? T.diagramNoteBusy(nameOf(byId[active])) : same ? T.diagramNoteSame : showBefore ? T.diagramNoteBefore : T.diagramNoteAfter}
+        {busy
+          ? T.diagramNoteBusy(nameOf(byId[active]))
+          : real
+            ? showBefore
+              ? T.diagramNoteStart
+              : T.diagramNoteReal
+            : same
+              ? T.diagramNoteSame
+              : showBefore
+                ? T.diagramNoteBefore
+                : T.diagramNoteAfter}
       </p>
     </div>
   )

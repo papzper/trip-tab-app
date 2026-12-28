@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { T } from '../i18n'
 import { fmtDate, money } from '../lib/format'
-import { legsOf, settlePlan } from '../lib/settle'
-import { paymentEvents, storyOf } from '../lib/story'
+import { settlePlan } from '../lib/settle'
+import { paymentEvents, realFlows, routeNotes, storyOf } from '../lib/story'
 import { SlipThumb, fmtWhen } from './PaymentModal.jsx'
 import NetBreakdown from './NetBreakdown.jsx'
 import SettleDiagram from './SettleDiagram.jsx'
@@ -59,7 +59,9 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
   // ---- the money that moved, and each person's story ----
   const events = useMemo(() => paymentEvents(expenses), [expenses])
   const cashEvents = events.filter((g) => g.kind !== 'offset')
-  const offsets = events.filter((g) => g.kind === 'offset')
+  // the real money as arrows, and why it doesn't match who owed whom
+  const flows = useMemo(() => realFlows(events), [events])
+  const notes = useMemo(() => routeNotes(events), [events])
   const people = useMemo(() => {
     const list = members
       .map((m) => {
@@ -83,6 +85,23 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
     return i >= 0 ? g.note.slice(i + 3) : null
   }
   const plan = useMemo(() => settlePlan(expenses), [expenses])
+  const m = (c) => money(c, currency)
+  const what = (items) => (items?.length ? T.reportRouteItems(items) : '')
+  const legText = (l) => `${T.termOwes(label(l.from), label(l.to))} ${m(l.amount)}`
+  function routeText(n) {
+    if (n.kind === 'via') return T.reportRouteVia(label(n.payer), label(n.owed), label(n.to), m(n.amount), what(n.items))
+    if (n.kind === 'back') return T.reportRouteBack(label(n.a), label(n.b), m(n.amount), what(n.items))
+    if (n.kind === 'cycle') {
+      const [x, y] = n.legs
+      const two = n.legs.length === 2 && x.from === y.to && x.to === y.from && x.amount === y.amount
+      // two people owing each other: told from the side with fewer items (the one people remember)
+      const lead = two && y.items.length < x.items.length ? y : x
+      return two
+        ? T.reportRouteTwo(label(lead.from), label(lead.to), m(lead.amount), what(lead.items))
+        : T.reportRouteCycle(n.legs.map(legText).join(', '))
+    }
+    return T.reportRouteMore(label(n.from), label(n.to), n.legs.map(legText).join(', '))
+  }
   const open = plan.transfers.reduce((t, x) => t + x.amount, 0)
 
   const total = expenses.reduce((t, e) => t + e.amount_cents, 0)
@@ -152,7 +171,17 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
           <p className="report-empty">{T.reportNoDebts}</p>
         ) : (
           <>
-            <SettleDiagram expenses={unpaid} transfers={[]} members={members} viewerId={viewerId} nameOf={nameOf} colorOf={colorOf} currency={currency} />
+            <SettleDiagram expenses={unpaid} transfers={flows} real members={members} viewerId={viewerId} nameOf={nameOf} colorOf={colorOf} currency={currency} />
+            {notes.length > 0 && (
+              <div className="report-routes">
+                <p className="report-routes-title">{T.reportRoutesTitle}</p>
+                <ul>
+                  {notes.map((n, i) => (
+                    <li key={i}>{routeText(n)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <ul className="report-pairs">
               {start.map((p) => (
                 <li key={p.from + p.to}>
@@ -248,27 +277,6 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
               </li>
             ))}
           </ol>
-        )}
-        {offsets.length > 0 && (
-          <details className="report-offsets">
-            <summary>{T.reportOffsets(offsets.length)}</summary>
-            <p className="report-lede">{T.reportOffsetsLede}</p>
-            <ul className="report-legs">
-              {offsets.flatMap((g) =>
-                legsOf(
-                  expenses,
-                  g.rows.map((r) => ({ share_id: r.s.id, amount_cents: r.p.amount_cents }))
-                ).map((l) => (
-                  <li key={g.key + l.from + l.to}>
-                    <span>
-                      {T.reportLeg(label(l.from), label(l.to))} <span className="report-sub">· {fmtWhen(g.when)}</span>
-                    </span>
-                    <span className="num">{money(l.amount, currency)}</span>
-                  </li>
-                ))
-              )}
-            </ul>
-          </details>
         )}
       </section>
 
