@@ -3,11 +3,12 @@ import { T } from '../i18n'
 import { money, toCents } from '../lib/format'
 import { legsOf, settlePlan, transferAllocations } from '../lib/settle'
 import Modal from './Modal.jsx'
+import SettleDiagram from './SettleDiagram.jsx'
 
 // Trip-wide: the fewest transfers that settle everyone (src/lib/settle.js), and
 // debts that go round in a circle, which cancel with no money moving.
 // Recording a step marks the right items paid for everyone involved.
-export default function SettlePanel({ expenses, members, viewerId, ownerView, nameOf, currency, paymentsReady, onRecordSettlement }) {
+export default function SettlePanel({ expenses, members, viewerId, ownerView, nameOf, colorOf, currency, paymentsReady, onRecordSettlement }) {
   const plan = useMemo(() => settlePlan(expenses), [expenses])
   const byId = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
   const [open, setOpen] = useState(null) // { kind: 'transfer', t } | { kind: 'offset' }
@@ -39,6 +40,10 @@ export default function SettlePanel({ expenses, members, viewerId, ownerView, na
                 : T.settleCount(transfers.length)}
         </p>
       </div>
+
+      {!done && colorOf && (
+        <SettleDiagram expenses={expenses} transfers={transfers} members={members} viewerId={viewerId} nameOf={nameOf} colorOf={colorOf} currency={currency} />
+      )}
 
       {transfers.length > 0 && (
         <ul className="settle-list">

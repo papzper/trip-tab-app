@@ -440,6 +440,7 @@ export default function TripView({
             viewerId={viewerId}
             ownerView={ownerView}
             nameOf={nameOf}
+            colorOf={colorOf}
             currency={cur}
             paymentsReady={paymentsReady}
             onRecordSettlement={onRecordSettlement}

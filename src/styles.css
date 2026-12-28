@@ -4434,3 +4434,152 @@ strong.scan-conv {
   font-size: var(--text-sm);
   font-weight: 600;
 }
+
+/* ---------- settle diagram: who pays whom, as arrows ---------- */
+.sdg {
+  margin-top: var(--space-sm);
+}
+
+.sdg-tabs {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+}
+
+.sdg-tabs button {
+  padding: var(--space-3xs) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.sdg-tabs button.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.sdg-tabs button:focus-visible,
+.sdg-node:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.sdg-svg {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  margin: var(--space-sm) auto 0;
+  overflow: visible;
+}
+
+.sdg-edge {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-linecap: round;
+  transition: opacity 0.15s;
+}
+
+.sdg-edge.is-me {
+  stroke: var(--accent);
+}
+
+.sdg-head {
+  fill: var(--ink-faint);
+}
+
+.sdg-head.is-me {
+  fill: var(--accent);
+}
+
+.sdg-node {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.sdg-dot {
+  fill: color-mix(in oklab, var(--c) 22%, var(--surface));
+  stroke: var(--c);
+  stroke-width: 2;
+}
+
+.sdg-node.is-on .sdg-dot {
+  fill: color-mix(in oklab, var(--c) 45%, var(--surface));
+}
+
+.sdg-node.is-me .sdg-dot {
+  stroke-width: 3.5;
+}
+
+.sdg-initial {
+  fill: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sdg-name {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sdg-net {
+  fill: var(--ink-soft);
+  font-size: 12px;
+}
+
+.sdg-net.is-in {
+  fill: var(--good);
+}
+
+.sdg-net.is-out {
+  fill: var(--warn);
+}
+
+.sdg-col {
+  fill: var(--ink-faint);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.sdg-tag rect {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+
+.sdg-tag.is-me rect {
+  stroke: var(--accent);
+}
+
+.sdg-tag text {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdg-tag,
+.sdg-edge {
+  transition: opacity 0.15s;
+}
+
+.sdg-edge.is-dim,
+.sdg-tag.is-dim,
+.sdg-node.is-dim {
+  opacity: 0.18;
+}
+
+.sdg-note {
+  margin: var(--space-2xs) 0 0;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
