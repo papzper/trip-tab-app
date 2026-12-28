@@ -114,6 +114,77 @@ export default function Home() {
     }
   }, [detail, user.id])
 
+  // owner: people who opened the trip-wide link and wait to be let in.
+  // requestsReady stays false while the table isn't there (schema.sql not re-run).
+  const [joinRequests, setJoinRequests] = useState([])
+  const [requestsReady, setRequestsReady] = useState(false)
+  const isOwnerOfDetail = !!detail && detail.trip.owner_id === user.id
+  const detailTripId = detail?.trip.id
+  const loadJoinRequests = useCallback(async () => {
+    if (!detailTripId || !isOwnerOfDetail) {
+      setJoinRequests([])
+      return
+    }
+    const { data, error } = await supabase
+      .from('trip_join_requests')
+      .select('*')
+      .eq('trip_id', detailTripId)
+      .order('created_at', { ascending: true })
+    setRequestsReady(!error)
+    setJoinRequests(error ? [] : data || [])
+  }, [detailTripId, isOwnerOfDetail])
+  useEffect(() => {
+    loadJoinRequests()
+  }, [loadJoinRequests])
+
+  // the signed-in person's own requests still waiting for an owner
+  const [myRequests, setMyRequests] = useState([])
+  const loadMyRequests = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('trip_join_requests')
+      .select('id, trip_id, trip_name, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true })
+    setMyRequests(error ? [] : data || [])
+  }, [user.id])
+  useEffect(() => {
+    loadMyRequests()
+    // approved or turned away -> the row goes; then the trip list may have changed
+    const ch = supabase
+      .channel('my-requests-' + user.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_join_requests', filter: 'user_id=eq.' + user.id }, () => {
+        loadMyRequests()
+        loadTrips()
+      })
+      .subscribe()
+    const onFocus = () => loadMyRequests()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      supabase.removeChannel(ch)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [user.id, loadMyRequests, loadTrips])
+
+  async function cancelMyRequest(id) {
+    const { error } = await supabase.from('trip_join_requests').delete().eq('id', id)
+    if (error) return fail(error)
+    loadMyRequests()
+  }
+
+  async function approveRequest(req, memberId) {
+    const { error } = await supabase.rpc('approve_join_request', { p_request: req.id, p_member: memberId || null })
+    if (error) return fail(error)
+    await Promise.all([loadJoinRequests(), loadDetail(selectedId)])
+    toast(T.tRequestApproved(req.display_name || T.someone))
+  }
+
+  async function rejectRequest(req) {
+    const { error } = await supabase.from('trip_join_requests').delete().eq('id', req.id)
+    if (error) return fail(error)
+    await loadJoinRequests()
+    toast(T.tRequestRejected)
+  }
+
   // live updates + refresh when the tab regains focus
   const paymentsReady = !!detail?.paymentsReady
   useEffect(() => {
@@ -132,6 +203,9 @@ export default function Home() {
     if (paymentsReady) {
       channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'share_payments' }, refresh)
     }
+    if (requestsReady) {
+      channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'trip_join_requests', filter: 'trip_id=eq.' + selectedId }, () => loadJoinRequests())
+    }
     channel.subscribe()
     const onFocus = () => refresh()
     window.addEventListener('focus', onFocus)
@@ -139,7 +213,7 @@ export default function Home() {
       supabase.removeChannel(channel)
       window.removeEventListener('focus', onFocus)
     }
-  }, [selectedId, paymentsReady, loadDetail, loadTrips])
+  }, [selectedId, paymentsReady, requestsReady, loadDetail, loadTrips, loadJoinRequests])
 
   function select(id) {
     setParams(id ? { trip: id } : {}, { replace: true })
@@ -386,6 +460,35 @@ export default function Home() {
     return true
   }
 
+  // one step of the trip-wide plan: a direct transfer (from -> to), or an offset
+  // of circular debts (from/to null, no money). The database checks it adds up.
+  async function recordSettlement({ from, to, amount, allocations, file, note }) {
+    if (!allocations.length) return false
+    let slipPath = null
+    if (file) {
+      slipPath = await uploadSlip(file)
+      if (!slipPath) return false
+    }
+    const { error } = await supabase.rpc('record_settlement', {
+      p_allocations: allocations,
+      p_from: from || null,
+      p_to: to || null,
+      p_amount: amount || 0,
+      p_slip_path: slipPath,
+      p_note: note || null
+    })
+    if (error) {
+      removeSlipFile(slipPath)
+      // PGRST202: the function isn't in the database yet (schema.sql not re-run)
+      if (error.code === 'PGRST202') toast(T.warnSettleOff, true)
+      else fail(error)
+      return false
+    }
+    await loadDetail(selectedId)
+    toast(from ? T.tSettleSaved : T.tOffsetSaved)
+    return true
+  }
+
   async function deletePayment(payment) {
     const { error } = await supabase.rpc('delete_payment', { p_payment: payment.id })
     if (error) return fail(error)
@@ -421,7 +524,7 @@ export default function Home() {
   // memberId omitted -> a trip-wide link: anyone who opens it joins as a
   // brand-new member under their own name (redeem_invite already supports
   // this when trip_invites.member_id is null). One link, share it anywhere.
-  async function copyInvite(memberId) {
+  async function inviteUrl(memberId) {
     let token
     let query = supabase.from('trip_invites').select('token').eq('trip_id', selectedId).limit(1)
     query = memberId ? query.eq('member_id', memberId) : query.is('member_id', null)
@@ -434,10 +537,18 @@ export default function Home() {
         .insert({ trip_id: selectedId, member_id: memberId || null })
         .select('token')
         .single()
-      if (created.error) return fail(created.error)
+      if (created.error) {
+        fail(created.error)
+        return null
+      }
       token = created.data.token
     }
-    const url = window.location.origin + '/join/' + token
+    return window.location.origin + '/join/' + token
+  }
+
+  async function copyInvite(memberId) {
+    const url = await inviteUrl(memberId)
+    if (!url) return
     try {
       await navigator.clipboard.writeText(url)
       toast(memberId ? T.tInviteCopied : T.tTripInviteCopied)
@@ -479,6 +590,22 @@ export default function Home() {
       />
 
       <main className="main">
+        {myRequests.length > 0 && (
+          <ul className="wait-list">
+            {myRequests.map((r) => (
+              <li className="wait-card" key={r.id}>
+                <span className="wait-dot" aria-hidden="true" />
+                <span className="wait-text">
+                  <strong>{T.waitTitle(r.trip_name || T.someTrip)}</strong>
+                  <span>{T.waitHint}</span>
+                </span>
+                <button type="button" className="btn sm ghost" onClick={() => cancelMyRequest(r.id)}>
+                  {T.waitCancel}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {!detail && !detailLoading && (
           <>
             <div className="empty">{tripsLoaded && trips.length === 0 ? T.noTripOwner : T.loading}</div>
@@ -507,6 +634,7 @@ export default function Home() {
             onDeleteExpense={deleteExpense}
             onCardPaid={setCardPaid}
             onRecordPayments={recordPayments}
+            onRecordSettlement={recordSettlement}
             onDeletePayment={deletePayment}
             onChangeSlip={changePaymentSlip}
             getSlipUrl={getSlipUrl}
@@ -514,6 +642,10 @@ export default function Home() {
             onRemoveReceipt={removeReceipt}
             paymentsReady={!!detail.paymentsReady}
             onCopyInvite={copyInvite}
+            onInviteUrl={inviteUrl}
+            joinRequests={requestsReady ? joinRequests : null}
+            onApproveRequest={approveRequest}
+            onRejectRequest={rejectRequest}
             onSetMemberColor={setMemberColor}
             onClaimMember={claimMember}
             memberEmails={memberEmails}

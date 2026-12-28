@@ -5,6 +5,7 @@ import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
 import ExpenseForm from './ExpenseForm.jsx'
 import ScanBillFlow from './ScanBillFlow.jsx'
 import ReceiptModal from './ReceiptModal.jsx'
+import SettlePanel from './SettlePanel.jsx'
 import Itinerary from './Itinerary.jsx'
 import Modal from './Modal.jsx'
 import PaymentModal from './PaymentModal.jsx'
@@ -32,6 +33,7 @@ export default function TripView({
   onDeleteExpense,
   onCardPaid,
   onRecordPayments,
+  onRecordSettlement,
   onDeletePayment,
   onChangeSlip,
   getSlipUrl,
@@ -39,6 +41,10 @@ export default function TripView({
   onRemoveReceipt,
   paymentsReady = true,
   onCopyInvite,
+  onInviteUrl,
+  joinRequests,
+  onApproveRequest,
+  onRejectRequest,
   onSetMemberColor,
   onClaimMember,
   memberEmails = {},
@@ -55,6 +61,8 @@ export default function TripView({
   const [scanPrefill, setScanPrefill] = useState(null)
   const [scanResume, setScanResume] = useState(null)
   const [receiptId, setReceiptId] = useState(null) // expense whose bill photo is open
+  // picking several items at once in a person's row: { memberId, ids: Set of share ids, dir: 'they' | 'you' | null }
+  const [pick, setPick] = useState(null)
   const [attaching, setAttaching] = useState(null) // expense id getting a bill photo
   const attachRef = useRef(null)
   const attachFor = useRef(null)
@@ -182,6 +190,35 @@ export default function TripView({
   function openPay(items, title, subtitle, allowAdd = true) {
     setPayFor({ shareIds: items.map((i) => i.share.id), title, subtitle, allowAdd })
   }
+  function togglePick(shareId, dir) {
+    setPick((cur) => {
+      if (!cur) return cur
+      const ids = new Set(cur.ids)
+      if (ids.has(shareId)) ids.delete(shareId)
+      else ids.add(shareId)
+      return { ...cur, ids, dir: ids.size ? cur.dir || dir : null }
+    })
+  }
+  // every open item, on the side already chosen (or the side with more owed)
+  function pickAll(p) {
+    setPick((cur) => {
+      const dir = cur.dir || (p.openThey.length && (!p.openYou.length || p.theyOwe >= p.youOwe) ? 'they' : 'you')
+      const items = dir === 'they' ? p.openThey : p.openYou
+      return { ...cur, dir, ids: new Set(items.map((it) => it.share.id)) }
+    })
+  }
+  function recordPicked(m) {
+    const items = Object.values(shareIndex).filter((it) => pick.ids.has(it.share.id) && remainingOf(it.share) > 0)
+    if (!items.length) return
+    const oldestFirst = (a, b) =>
+      (a.expense.spent_on || '').localeCompare(b.expense.spent_on || '') ||
+      (a.expense.created_at || '').localeCompare(b.expense.created_at || '')
+    items.sort(oldestFirst)
+    const total = items.reduce((t, it) => t + remainingOf(it.share), 0)
+    openPay(items, T.payManyTitle(nameOf(m)), T.pickSum(items.length, money(total, cur)), true)
+    setPick(null)
+  }
+
   // who may record / delete payments on a share: the participant, the payer, the owner
   function canRecordFor(s, e) {
     const m = memberById[s.member_id]
@@ -294,6 +331,11 @@ export default function TripView({
           onCopyInvite={onCopyInvite}
           onSetMemberColor={onSetMemberColor}
           onClaimMember={onClaimMember}
+          tripName={trip.name}
+          onInviteUrl={onInviteUrl}
+          joinRequests={joinRequests}
+          onApproveRequest={onApproveRequest}
+          onRejectRequest={onRejectRequest}
           myCards={myCards}
         />
       )}
@@ -351,6 +393,18 @@ export default function TripView({
             )}
           </div>
         )}
+        {viewerMember && (
+          <SettlePanel
+            expenses={expenses}
+            members={members}
+            viewerId={viewerId}
+            ownerView={ownerView}
+            nameOf={nameOf}
+            currency={cur}
+            paymentsReady={paymentsReady}
+            onRecordSettlement={onRecordSettlement}
+          />
+        )}
         <ul className="ledger">
           {otherMembers.map((m) => {
             const p = pairWith(m.id)
@@ -364,6 +418,8 @@ export default function TripView({
             const open = !!rowOpen[m.id]
             const bothSides = p.openThey.length > 0 && p.openYou.length > 0
             const openCount = p.openThey.length + p.openYou.length
+            const picking = open && pick?.memberId === m.id
+            const pickTotal = picking ? p.all.filter((it) => pick.ids.has(it.share.id)).reduce((t, it) => t + remainingOf(it.share), 0) : 0
             return (
               <li className={'lrow lrow-' + state + (open ? ' is-open' : '')} key={m.id}>
                 <div className="lrow-head">
@@ -426,23 +482,30 @@ export default function TripView({
                           const paid = paidOf(s)
                           const done = rem === 0
                           const dir = e.paid_by_member_id === viewerId ? 'they' : 'you'
+                          const picked = picking && pick.ids.has(s.id)
+                          // while picking: paid items and the other direction can't be ticked
+                          const blocked = picking && (done || (pick.dir && pick.dir !== dir))
                           return (
                             <button
                               type="button"
-                              className={'bal-item' + (done ? ' is-paid' : '')}
+                              className={'bal-item' + (done ? ' is-paid' : '') + (picking ? ' is-picking' : '') + (picked ? ' is-picked' : '')}
                               key={s.id}
-                              title={done ? T.chipViewTitle : T.chipOpenTitle}
+                              title={picking ? undefined : done ? T.chipViewTitle : T.chipOpenTitle}
+                              disabled={blocked}
+                              aria-pressed={picking ? picked : undefined}
                               onClick={() =>
-                                openPay(
-                                  [{ share: s }],
-                                  T.payItemTitle(e.description),
-                                  nameOf(m) + ', ' + money(s.amount_cents, cur),
-                                  true
-                                )
+                                picking
+                                  ? togglePick(s.id, dir)
+                                  : openPay(
+                                      [{ share: s }],
+                                      T.payItemTitle(e.description),
+                                      nameOf(m) + ', ' + money(s.amount_cents, cur),
+                                      true
+                                    )
                               }
                             >
-                              <span className={'bal-check' + (done ? ' full' : paid > 0 ? ' part' : '')} aria-hidden="true">
-                                {done ? '✓' : ''}
+                              <span className={'bal-check' + (picking && !done ? (picked ? ' picked' : ' empty') : done ? ' full' : paid > 0 ? ' part' : '')} aria-hidden="true">
+                                {done || picked ? '✓' : ''}
                               </span>
                               <span className="bal-item-main">
                                 <span className="bal-item-title">
@@ -473,15 +536,41 @@ export default function TripView({
                           )
                         })}
                       </div>
-                    {p.hasPayments && (
-                      <div className="bal-act">
-                        <button
-                          className="btn sm ghost"
-                          onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
-                        >
-                          {T.payHistory}
-                        </button>
+                    {picking ? (
+                      <div className="pick-bar">
+                        <span className="pick-sum">
+                          {pick.ids.size ? T.pickSum(pick.ids.size, money(pickTotal, cur)) : T.pickNone}
+                        </span>
+                        <div className="pick-btns">
+                          <button type="button" className="btn sm primary" disabled={!pick.ids.size} onClick={() => recordPicked(m)}>
+                            {T.pickRecord}
+                          </button>
+                          <button type="button" className="btn sm" onClick={() => pickAll(p)}>
+                            {T.pickAll}
+                          </button>
+                          <button type="button" className="btn sm ghost" onClick={() => setPick(null)}>
+                            {T.cancel}
+                          </button>
+                        </div>
                       </div>
+                    ) : (
+                      (openCount >= 2 || p.hasPayments) && (
+                        <div className="bal-act">
+                          {openCount >= 2 && (
+                            <button type="button" className="btn sm" onClick={() => setPick({ memberId: m.id, ids: new Set(), dir: null })}>
+                              {T.pickStart}
+                            </button>
+                          )}
+                          {p.hasPayments && (
+                            <button
+                              className="btn sm ghost"
+                              onClick={() => openPay(p.all, T.payHistoryWith(nameOf(m)), null, false)}
+                            >
+                              {T.payHistory}
+                            </button>
+                          )}
+                        </div>
+                      )
                     )}
                   </div>
                 )}

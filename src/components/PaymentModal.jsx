@@ -313,7 +313,7 @@ export default function PaymentModal({
                     type="button"
                     className="btn sm ghost"
                     onClick={() => {
-                      if (window.confirm(T.confirmDelPayment)) onDelete(p)
+                      if (window.confirm(p.settle_group ? T.confirmDelSettle : T.confirmDelPayment)) onDelete(p)
                     }}
                   >
                     {T.payDeleteBtn}

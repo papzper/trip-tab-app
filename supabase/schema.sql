@@ -145,6 +145,25 @@ create table if not exists public.trip_invites (
 alter table public.trip_invites enable row level security;
 create index if not exists trip_invites_trip_idx on public.trip_invites(trip_id);
 
+-- ----------------------------------------------------------------------------
+--  trip_join_requests  (someone opened the trip-wide invite link)
+--  They wait here, seeing nothing of the trip, until the owner links them to a
+--  name on the trip or adds them as a new person (approve_join_request), or
+--  turns them away (delete). Only redeem_invite() creates rows.
+-- ----------------------------------------------------------------------------
+create table if not exists public.trip_join_requests (
+  id           uuid primary key default gen_random_uuid(),
+  trip_id      uuid not null references public.trips(id) on delete cascade,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  display_name text,
+  email        text,
+  trip_name    text,                      -- so the person waiting can see which trip
+  created_at   timestamptz not null default now(),
+  unique (trip_id, user_id)
+);
+alter table public.trip_join_requests enable row level security;
+alter table public.trip_join_requests replica identity full;
+
 -- ============================================================================
 --  helper predicates  (security definer -> they bypass RLS, so no recursion)
 -- ============================================================================
@@ -245,6 +264,15 @@ create policy "shares_write_owner" on public.expense_shares for all
   using (public.is_trip_owner(public.trip_of_expense(expense_id)))
   with check (public.is_trip_owner(public.trip_of_expense(expense_id)));
 -- friends never write expense_shares directly; they call set_share_paid() below.
+
+-- trip_join_requests ---------------------------------------------------
+-- the owner sees and turns away requests for their trip; the person sees / cancels their own
+drop policy if exists "join_requests_read"   on public.trip_join_requests;
+drop policy if exists "join_requests_delete" on public.trip_join_requests;
+create policy "join_requests_read" on public.trip_join_requests for select
+  using (user_id = auth.uid() or public.is_trip_owner(trip_id));
+create policy "join_requests_delete" on public.trip_join_requests for delete
+  using (user_id = auth.uid() or public.is_trip_owner(trip_id));
 
 -- trip_invites --------------------------------------------------------
 drop policy if exists "invites_owner" on public.trip_invites;
@@ -460,19 +488,24 @@ begin
   select coalesce(display_name, split_part(coalesce(email, 'guest@'), '@', 1))
     into v_name from public.profiles where id = auth.uid();
 
+  -- a personal link the owner made for one name: that name becomes theirs straight away
   if v_target_member is not null then
     update public.trip_members
     set user_id = auth.uid(),
         display_name = coalesce(nullif(trim(display_name), ''), v_name)
     where id = v_target_member and user_id is null
     returning id into v_member;
+    if v_member is not null then return v_trip; end if;
   end if;
 
-  if v_member is null then
-    insert into public.trip_members (trip_id, user_id, display_name)
-    values (v_trip, auth.uid(), coalesce(v_name, 'เพื่อน'))
-    returning id into v_member;
-  end if;
+  -- the trip-wide link (or a personal one already used): wait for the owner to
+  -- link them to a name or add them (approve_join_request)
+  insert into public.trip_join_requests (trip_id, user_id, display_name, email, trip_name)
+  select v_trip, auth.uid(), coalesce(v_name, 'เพื่อน'),
+         (select email from public.profiles where id = auth.uid()), t.name
+  from public.trips t where t.id = v_trip
+  on conflict (trip_id, user_id) do update
+    set display_name = excluded.display_name, email = excluded.email, trip_name = excluded.trip_name;
 
   return v_trip;
 end;
@@ -549,6 +582,40 @@ begin
 end;
 $$;
 
+-- Owner only. p_member: a name on the trip with no account yet, to link the person to;
+-- null adds them as a new person under the name they signed in with.
+create or replace function public.approve_join_request(p_request uuid, p_member uuid default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  r public.trip_join_requests%rowtype;
+  v_member uuid;
+begin
+  select * into r from public.trip_join_requests where id = p_request;
+  if r.id is null then raise exception 'request not found'; end if;
+  if not public.is_trip_owner(r.trip_id) then
+    raise exception 'only the trip owner can approve';
+  end if;
+
+  select id into v_member from public.trip_members where trip_id = r.trip_id and user_id = r.user_id;
+  if v_member is null then
+    if p_member is not null then
+      update public.trip_members set user_id = r.user_id
+      where id = p_member and trip_id = r.trip_id and user_id is null
+      returning id into v_member;
+      if v_member is null then raise exception 'that name is already linked to someone'; end if;
+    else
+      insert into public.trip_members (trip_id, user_id, display_name)
+      values (r.trip_id, r.user_id, coalesce(nullif(trim(r.display_name), ''), 'เพื่อน'))
+      returning id into v_member;
+    end if;
+  end if;
+
+  delete from public.trip_join_requests where id = p_request;
+  return v_member;
+end;
+$$;
+revoke execute on function public.approve_join_request(uuid, uuid) from public, anon;
+
 grant execute on function public.create_trip(text, text)                              to authenticated;
 grant execute on function public.add_expense(uuid, text, integer, date, jsonb, uuid)  to authenticated;
 grant execute on function public.update_expense(uuid, text, integer, date, jsonb)     to authenticated;
@@ -558,6 +625,7 @@ grant execute on function public.set_card_paid(uuid[], boolean)                 
 grant execute on function public.claim_member(uuid, uuid)                             to authenticated;
 grant execute on function public.trip_member_emails(uuid)                             to authenticated;
 grant execute on function public.redeem_invite(uuid)                                  to authenticated;
+grant execute on function public.approve_join_request(uuid, uuid)                     to authenticated;
 
 -- ----------------------------------------------------------------------------
 --  trip_days  +  trip_pins  (day-by-day itinerary planning on a map)
@@ -629,6 +697,9 @@ create table if not exists public.share_payments (
 );
 alter table public.share_payments enable row level security;
 create index if not exists share_payments_share_idx on public.share_payments(share_id);
+-- payments recorded together by record_settlement(): undone together, never one by one
+alter table public.share_payments add column if not exists settle_group uuid;
+create index if not exists share_payments_group_idx on public.share_payments(settle_group);
 alter table public.share_payments replica identity full;
 
 create or replace function public.trip_of_share(sh uuid)
@@ -728,9 +799,10 @@ declare
   v_creator uuid;
   v_payer_user uuid;
   v_trip uuid;
+  v_group uuid;
 begin
-  select p.share_id, p.created_by, pm.user_id, e.trip_id
-    into v_share, v_creator, v_payer_user, v_trip
+  select p.share_id, p.created_by, pm.user_id, e.trip_id, p.settle_group
+    into v_share, v_creator, v_payer_user, v_trip, v_group
   from public.share_payments p
   join public.expense_shares s on s.id = p.share_id
   join public.expenses e       on e.id = s.expense_id
@@ -742,6 +814,16 @@ begin
      and v_payer_user is distinct from auth.uid()
      and not public.is_trip_owner(v_trip) then
     raise exception 'not allowed to delete this payment';
+  end if;
+
+  -- part of a trip-wide settlement: the rows only balance together, so all of them go
+  if v_group is not null then
+    for v_share in
+      delete from public.share_payments where settle_group = v_group returning share_id
+    loop
+      perform public.refresh_share_paid(v_share);
+    end loop;
+    return;
   end if;
 
   delete from public.share_payments where id = p_payment;
@@ -797,6 +879,107 @@ end;
 $$;
 
 grant execute on function public.record_payments(jsonb, text, text) to authenticated;
+
+-- the allocations of a settlement, each with who owes whom (internal: not callable from the API)
+create or replace function public.settle_rows(p_allocations jsonb)
+returns table (share_id uuid, amt integer, debtor uuid, creditor uuid, trip uuid)
+language sql stable set search_path = public as $$
+  select (x->>'share_id')::uuid, (x->>'amount_cents')::integer, s.member_id, e.paid_by_member_id, e.trip_id
+  from jsonb_array_elements(p_allocations) x
+  left join public.expense_shares s on s.id = (x->>'share_id')::uuid
+  left join public.expenses e on e.id = s.expense_id;
+$$;
+revoke execute on function public.settle_rows(jsonb) from public, anon, authenticated;
+
+-- One trip-wide settling step from the app's plan (src/lib/settle.js):
+--   a transfer: p_from sends p_amount to p_to, possibly someone they never shared an
+--     expense with. The allocations settle shares along the way (A->B and B->C when
+--     A pays C), so everyone in between ends exactly where they were.
+--   an offset (p_from, p_to null, p_amount 0): debts that go round in a circle,
+--     cancelled with no money moving.
+-- The database checks the allocations really do that: per person, what they are
+-- recorded as paying minus what they are recorded as receiving must be p_amount for
+-- p_from, -p_amount for p_to and 0 for everyone else.
+-- Who: the trip owner, the sender or the receiver; for an offset, the owner or
+-- someone party to one of the shares.
+create or replace function public.record_settlement(
+  p_allocations jsonb, p_from uuid, p_to uuid, p_amount integer,
+  p_slip_path text default null, p_note text default null
+) returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_trip uuid;
+  v_trips integer;
+  v_bad integer;
+  v_group uuid := gen_random_uuid();
+  r jsonb;
+  v_share uuid;
+  v_amt integer;
+  v_owed integer;
+  v_paid integer;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if jsonb_typeof(p_allocations) is distinct from 'array' or jsonb_array_length(p_allocations) = 0 then
+    raise exception 'nothing to record';
+  end if;
+  if (p_from is null) <> (p_to is null) then raise exception 'a transfer needs both people'; end if;
+  if p_from is null and coalesce(p_amount, 0) <> 0 then raise exception 'an offset moves no money'; end if;
+  if p_from is not null and (p_from = p_to or coalesce(p_amount, 0) <= 0) then
+    raise exception 'a transfer needs two people and an amount';
+  end if;
+
+  if exists (select 1 from public.settle_rows(p_allocations) where trip is null) then raise exception 'share not found'; end if;
+  if exists (select 1 from public.settle_rows(p_allocations) where amt is null or amt <= 0) then raise exception 'amount must be greater than zero'; end if;
+  if exists (select 1 from public.settle_rows(p_allocations) where debtor = creditor) then raise exception 'the payer''s own portion is not a debt'; end if;
+  select count(distinct trip), min(trip::text)::uuid into v_trips, v_trip from public.settle_rows(p_allocations);
+  if v_trips <> 1 then raise exception 'all shares must be in one trip'; end if;
+  if p_from is not null and (select count(*) from public.trip_members where id in (p_from, p_to) and trip_id = v_trip) <> 2 then
+    raise exception 'both people must be in this trip';
+  end if;
+  if p_slip_path is not null and split_part(p_slip_path, '/', 1) <> v_trip::text then
+    raise exception 'slip does not belong to this trip';
+  end if;
+
+  if not public.is_trip_owner(v_trip) then
+    if p_from is not null then
+      if not exists (select 1 from public.trip_members where id in (p_from, p_to) and user_id = auth.uid()) then
+        raise exception 'only the sender, the receiver or the trip owner can record this';
+      end if;
+    elsif not exists (
+      select 1 from public.settle_rows(p_allocations) x join public.trip_members m on m.id in (x.debtor, x.creditor)
+      where m.user_id = auth.uid()
+    ) then
+      raise exception 'not allowed to record this';
+    end if;
+  end if;
+
+  -- everyone in between must come out even
+  select count(*) into v_bad from (
+    select m, sum(v) as v from (
+      select debtor as m, amt as v from public.settle_rows(p_allocations)
+      union all select creditor, -amt from public.settle_rows(p_allocations)
+      union all select p_from, 0 where p_from is not null
+      union all select p_to, 0 where p_to is not null
+    ) t group by m
+  ) n
+  where n.v <> case when n.m = p_from then p_amount when n.m = p_to then -p_amount else 0 end;
+  if v_bad > 0 then raise exception 'these payments do not add up to this transfer'; end if;
+
+  for r in select * from jsonb_array_elements(p_allocations) loop
+    v_share := (r->>'share_id')::uuid;
+    v_amt   := (r->>'amount_cents')::integer;
+    select amount_cents into v_owed from public.expense_shares where id = v_share for update;
+    select coalesce(sum(amount_cents), 0) into v_paid from public.share_payments where share_id = v_share;
+    if v_paid + v_amt > v_owed then
+      raise exception 'payment is more than what is still owed (remaining %)', v_owed - v_paid;
+    end if;
+    insert into public.share_payments (share_id, amount_cents, slip_path, note, settle_group)
+    values (v_share, v_amt, nullif(p_slip_path, ''), nullif(trim(coalesce(p_note, '')), ''), v_group);
+    perform public.refresh_share_paid(v_share);
+  end loop;
+end;
+$$;
+revoke execute on function public.record_settlement(jsonb, uuid, uuid, integer, text, text) from public, anon;
+grant execute on function public.record_settlement(jsonb, uuid, uuid, integer, text, text) to authenticated;
 grant execute on function public.delete_payment(uuid)               to authenticated;
 grant execute on function public.set_payment_slip(uuid, text)       to authenticated;
 
@@ -960,4 +1143,5 @@ begin
   begin execute 'alter publication supabase_realtime add table public.trip_days';      exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.trip_pins';      exception when duplicate_object then null; end;
   begin execute 'alter publication supabase_realtime add table public.pin_files';      exception when duplicate_object then null; end;
+  begin execute 'alter publication supabase_realtime add table public.trip_join_requests'; exception when duplicate_object then null; end;
 end $$;
