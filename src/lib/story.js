@@ -87,3 +87,35 @@ export function storyOf(expenses, events, id) {
   const cash = cashOf(events, id)
   return { start, cash, left: start.net - cash.sentTotal + cash.gotTotal }
 }
+
+// Between two people (a = the viewer, b = someone else): what they owed each
+// other at the start, then every recorded payment that changed it, told as
+// what it was: money b and a sent each other, a share of someone's netted
+// transfer, or a circle that cancelled.
+// -> { theyOwe, youOwe, start, steps: [{ kind: 'cash' | 'via' | 'offset', ev, effect }], now }
+//    start / now / effect are signed from b's side: > 0 means b owes a.
+export function pairOf(expenses, events, a, b) {
+  let theyOwe = 0
+  let youOwe = 0
+  for (const e of expenses) {
+    for (const s of e.shares || []) {
+      if (s.member_id === e.paid_by_member_id) continue
+      if (s.member_id === b && e.paid_by_member_id === a) theyOwe += s.amount_cents
+      if (s.member_id === a && e.paid_by_member_id === b) youOwe += s.amount_cents
+    }
+  }
+  const start = theyOwe - youOwe
+  const steps = []
+  for (const ev of events) {
+    let effect = 0
+    for (const r of ev.rows) {
+      if (r.from === b && r.to === a) effect += r.p.amount_cents
+      if (r.from === a && r.to === b) effect -= r.p.amount_cents
+    }
+    if (!effect) continue
+    const between = ev.kind === 'transfer' && ((ev.from === a && ev.to === b) || (ev.from === b && ev.to === a))
+    steps.push({ kind: between ? 'cash' : ev.kind === 'offset' ? 'offset' : 'via', ev, effect })
+  }
+  const now = start - steps.reduce((t, x) => t + x.effect, 0)
+  return { theyOwe, youOwe, start, steps, now }
+}

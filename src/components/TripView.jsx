@@ -8,6 +8,8 @@ import ReceiptModal from './ReceiptModal.jsx'
 import SettlePanel from './SettlePanel.jsx'
 import TripReport from './TripReport.jsx'
 import { settlePlan } from '../lib/settle'
+import { pairOf, paymentEvents } from '../lib/story'
+import { PairBreakdown } from './NetBreakdown.jsx'
 import { OpenBillList, OpenBillModal } from './OpenBills.jsx'
 import { draftFromBill } from '../lib/receipt'
 import Itinerary from './Itinerary.jsx'
@@ -187,6 +189,9 @@ export default function TripView({
       hasPayments: paidBetween > 0
     }
   }
+
+  // every recorded payment as what it was (real money, part of a netted transfer, a cancelled circle)
+  const payEvents = useMemo(() => paymentEvents(expenses), [expenses])
 
   // ---- payment dialog (partial transfers + slips) ----
   const shareIndex = useMemo(() => {
@@ -496,7 +501,13 @@ export default function TripView({
             const p = pairWith(m.id)
             const interacts = p.totalBetween > 0
             if (!ownerView && !interacts) return null
-            const pct = p.totalBetween > 0 ? Math.round((p.paidBetween / p.totalBetween) * 100) : 0
+            // progress in plain terms: how much of what they owed each other at the start is cleared
+            const pair = viewerId ? pairOf(expenses, payEvents, viewerId, m.id) : null
+            const startAbs = pair ? Math.abs(pair.start) : 0
+            const sameSide = pair && (pair.now === 0 || Math.sign(pair.now) === Math.sign(pair.start))
+            const cleared = startAbs ? (sameSide ? startAbs - Math.abs(pair.now) : startAbs) : 0
+            const pct = startAbs ? Math.round((cleared / startAbs) * 100) : 100
+            const showWhy = pair && (pair.steps.length > 0 || (pair.theyOwe > 0 && pair.youOwe > 0))
             const state = p.net > 0 ? 'owed' : p.net < 0 ? 'owe' : interacts ? 'clear' : 'none'
             const c = colorOf(m)
             const avatarStyle = { background: c, color: onColor(c) }
@@ -547,7 +558,7 @@ export default function TripView({
                             <span style={{ width: pct + '%' }} />
                           </span>
                           <span className="bal-caption">
-                            {T.balPaidProgress(money(p.paidBetween, cur), money(p.totalBetween, cur))}
+                            {startAbs ? T.pairCleared(money(cleared, cur), money(startAbs, cur)) : T.pairEven}
                           </span>
                         </>
                       )}
@@ -562,6 +573,12 @@ export default function TripView({
                 </div>
                 {open && (
                   <div className="lrow-body" id={'lrow-body-' + m.id}>
+                    {showWhy && (
+                      <div className="lrow-why">
+                        <div className="lrow-why-title">{T.pairWhy}</div>
+                        <PairBreakdown a={viewerId} b={m.id} pair={pair} label={(id) => nameOf(memberById[id])} currency={cur} />
+                      </div>
+                    )}
                     <div className="bal-item-list">
                         {p.all.map(({ share: s, expense: e }) => {
                           const rem = remainingOf(s)

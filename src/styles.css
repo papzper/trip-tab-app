@@ -5023,3 +5023,16 @@ strong.scan-conv {
 .report-offsets {
   margin-top: var(--space-md);
 }
+
+.lrow-why {
+  margin: 0 0 var(--space-sm);
+  padding: 0 0 var(--space-sm);
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.lrow-why-title {
+  margin-bottom: var(--space-3xs);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
