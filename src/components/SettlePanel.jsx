@@ -30,6 +30,44 @@ export default function SettlePanel({ expenses, members, viewerId, ownerView, na
   const offsetLegs = offset.total > 0 ? legsOf(expenses, offset.allocations) : []
   const canOffset = ownerView || offsetLegs.some((l) => l.from === viewerId || l.to === viewerId)
   const done = transfers.length === 0 && offset.total === 0
+  const isMine = (t) => t.from === viewerId || t.to === viewerId
+  const mineList = transfers.filter(isMine)
+  const othersList = transfers.filter((t) => !isMine(t))
+  const row = (t) => {
+    const mine = isMine(t)
+    return (
+      <li className={'settle-row' + (mine ? ' is-mine' : '')} key={t.from + t.to}>
+        <span className="settle-who">
+          <span className="settle-name">{label(t.from)}</span>
+          <svg className="settle-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label={T.settleArrow}>
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+          <span className="settle-name">{label(t.to)}</span>
+        </span>
+        <span className="settle-amt num">{money(t.amount, currency)}</span>
+        {canTransfer(t) && paymentsReady && (
+          <button type="button" className={'btn sm' + (mine ? ' primary' : '')} onClick={() => setOpen({ kind: 'transfer', t })}>
+            {t.to === viewerId ? T.settleGotIt : t.from === viewerId ? T.settleSentIt : T.settleRecord}
+          </button>
+        )}
+        <details className="settle-why">
+          <summary>{T.settleWhy}</summary>
+          <NetBreakdown id={t.from} story={storyFor(t.from)} label={label} currency={currency} withCash />
+          {transfers.filter((x) => x.from === t.from).length > 1 && (
+            <p className="settle-split">
+              {T.settleSplitTo(
+                label(t.from),
+                transfers
+                  .filter((x) => x.from === t.from)
+                  .map((x) => `${label(x.to)} ${money(x.amount, currency)}`)
+                  .join(', ')
+              )}
+            </p>
+          )}
+        </details>
+      </li>
+    )
+  }
 
   return (
     <div className="settle-card">
@@ -46,48 +84,20 @@ export default function SettlePanel({ expenses, members, viewerId, ownerView, na
         </p>
       </div>
 
-      {!done && colorOf && (
-        <SettleDiagram expenses={expenses} transfers={transfers} members={members} viewerId={viewerId} nameOf={nameOf} colorOf={colorOf} currency={currency} />
+      {transfers.length > 0 && (
+        <>
+          {mineList.length > 0 && <h4 className="settle-group">{T.settleMine}</h4>}
+          {mineList.length > 0 && <ul className="settle-list">{mineList.map(row)}</ul>}
+          {othersList.length > 0 && mineList.length > 0 && <h4 className="settle-group">{T.settleOthers}</h4>}
+          {othersList.length > 0 && <ul className="settle-list">{othersList.map(row)}</ul>}
+        </>
       )}
 
-      {transfers.length > 0 && (
-        <ul className="settle-list">
-          {transfers.map((t) => {
-            const mine = t.from === viewerId || t.to === viewerId
-            return (
-              <li className={'settle-row' + (mine ? ' is-mine' : '')} key={t.from + t.to}>
-                <span className="settle-who">
-                  <span className="settle-name">{label(t.from)}</span>
-                  <svg className="settle-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label={T.settleArrow}>
-                    <path d="M5 12h14M13 6l6 6-6 6" />
-                  </svg>
-                  <span className="settle-name">{label(t.to)}</span>
-                </span>
-                <span className="settle-amt num">{money(t.amount, currency)}</span>
-                {canTransfer(t) && paymentsReady && (
-                  <button type="button" className={'btn sm' + (t.to === viewerId ? ' primary' : '')} onClick={() => setOpen({ kind: 'transfer', t })}>
-                    {t.to === viewerId ? T.settleGotIt : t.from === viewerId ? T.settleSentIt : T.settleRecord}
-                  </button>
-                )}
-                <details className="settle-why">
-                  <summary>{T.settleWhy}</summary>
-                  <NetBreakdown id={t.from} story={storyFor(t.from)} label={label} currency={currency} withCash />
-                  {transfers.filter((x) => x.from === t.from).length > 1 && (
-                    <p className="settle-split">
-                      {T.settleSplitTo(
-                        label(t.from),
-                        transfers
-                          .filter((x) => x.from === t.from)
-                          .map((x) => `${label(x.to)} ${money(x.amount, currency)}`)
-                          .join(', ')
-                      )}
-                    </p>
-                  )}
-                </details>
-              </li>
-            )
-          })}
-        </ul>
+      {!done && colorOf && transfers.length > 0 && (
+        <details className="settle-diagram">
+          <summary>{T.settleDiagram}</summary>
+          <SettleDiagram expenses={expenses} transfers={transfers} members={members} viewerId={viewerId} nameOf={nameOf} colorOf={colorOf} currency={currency} />
+        </details>
       )}
 
       {/* with transfers to make, circles cancel inside the first one recorded */}

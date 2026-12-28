@@ -69,7 +69,7 @@ export default function TripView({
   tripSwitcher
 }) {
   const [editing, setEditing] = useState(null)
-  const [view, setView] = useState('balances')
+  const [viewPicked, setView] = useState('balances')
   const [showAddExpense, setShowAddExpense] = useState(false)
   // bill-scan journey: open flag, the values it hands to the form, and its state to resume
   const [scanOpen, setScanOpen] = useState(false)
@@ -83,6 +83,8 @@ export default function TripView({
   const attachRef = useRef(null)
   const attachFor = useRef(null)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
+  const [expMenu, setExpMenu] = useState(null) // expense id whose ⋯ menu is open
+  const [addMenu, setAddMenu] = useState(false) // the + button's choice: scan or type
   const [reportOpen, setReportOpen] = useState(false)
   // an ended trip shows its report instead of the expense screens
   const ended = !!trip.ended_at
@@ -99,6 +101,8 @@ export default function TripView({
     setScanResume(null)
     setPayFor(null)
     setHeadMenuOpen(false)
+    setExpMenu(null)
+    setAddMenu(false)
     setRowOpen({})
   }, [trip.id])
 
@@ -124,20 +128,23 @@ export default function TripView({
   // ---- viewer-centric totals ----
   let youPaidTotal = 0
   let yourShareTotal = 0
-  let owedToYouUnpaid = 0
-  let youOweUnpaid = 0
 
   expenses.forEach((e) => {
     const payerIsViewer = e.paid_by_member_id === viewerId
     if (payerIsViewer) youPaidTotal += e.amount_cents
     ;(e.shares || []).forEach((s) => {
       if (s.member_id === viewerId) yourShareTotal += s.amount_cents
-      if (s.member_id === e.paid_by_member_id) return // the payer's own portion is nobody's debt
-      if (payerIsViewer) owedToYouUnpaid += remainingOf(s)
-      if (s.member_id === viewerId) youOweUnpaid += remainingOf(s)
     })
   })
-  const net = owedToYouUnpaid - youOweUnpaid
+  const view = viewPicked === 'payout' && !(viewerMember && expenses.some((e) => e.paid_by_member_id === viewerMember.id)) ? 'balances' : viewPicked
+  const tripTotal = expenses.reduce((t, e) => t + e.amount_cents, 0)
+  // the card / cash tab only matters to someone who paid for something
+  const canPayout = !!viewerMember && youPaidTotal > 0
+  // the one answer to "what do I do": the viewer's own steps in the trip-wide plan
+  const plan = useMemo(() => settlePlan(expenses), [expenses])
+  const myOut = viewerId ? plan.transfers.filter((t) => t.from === viewerId) : []
+  const myIn = viewerId ? plan.transfers.filter((t) => t.to === viewerId) : []
+  const anyDebt = expenses.some((e) => (e.shares || []).some((s) => s.member_id !== e.paid_by_member_id && s.amount_cents > 0))
 
   // ---- pairwise balance between the viewer and one other member ----
   function pairWith(mId) {
@@ -252,7 +259,6 @@ export default function TripView({
   }
 
   const otherMembers = members.filter((m) => m.id !== viewerId)
-  const owingCount = otherMembers.filter((m) => pairWith(m.id).net !== 0).length
   function rename() {
     const n = window.prompt(T.promptRename, trip.name)
     if (n && n.trim()) onRename(trip.id, n.trim())
@@ -261,7 +267,7 @@ export default function TripView({
     if (window.confirm(T.confirmDelTrip(trip.name))) onDelete(trip.id)
   }
   function endTrip() {
-    const left = settlePlan(expenses).transfers.reduce((t, x) => t + x.amount, 0)
+    const left = plan.transfers.reduce((t, x) => t + x.amount, 0)
     if (window.confirm(T.confirmEndTrip(left ? money(left, cur) : null))) onEndTrip(true)
   }
   function closeExpenseModal() {
@@ -308,13 +314,20 @@ export default function TripView({
   )
 
   const editingPayer = editing ? memberById[editing.paid_by_member_id] : null
+  // the list reads newest first, a heading per day
+  const byDay = []
+  for (const e of [...sortedExpenses].reverse()) {
+    const day = e.spent_on || ''
+    if (!byDay.length || byDay[byDay.length - 1][0] !== day) byDay.push([day, []])
+    byDay[byDay.length - 1][1].push(e)
+  }
 
   return (
     <div className={loading ? 'trip-body is-loading' : 'trip-body'}>
       <div className="trip-head">
         <div className="titles">
           <h2>{tripSwitcher || trip.name}</h2>
-          <div className="sub">{T.peopleCur(otherMembers.length, cur)}</div>
+          <div className="sub">{T.peopleCur(members.length, cur)}</div>
         </div>
         <div className="head-actions">
           {tab === 'expenses' && !showReport && (
@@ -424,25 +437,51 @@ export default function TripView({
 
       {tab === 'expenses' && !showReport && (
         <>
-      {/* summary figures */}
+      {/* what this means for the viewer, in one line */}
       <section className="block">
-        <dl className="figs">
-          <div className="fig fig-lead">
-            <dt>{net > 0 ? T.tNetOwedToYou : net < 0 ? T.tNetYouOwe : T.tAllClear}</dt>
-            <dd className="v num">{net === 0 ? '—' : money(Math.abs(net), cur)}</dd>
-            <dd className="fig-sub">{owingCount === 0 ? T.allSquare : T.netAcross(owingCount)}</dd>
-          </div>
-          <div className="fig">
-            <dt>{T.tYouPaidTrip}</dt>
-            <dd className="v num">{money(youPaidTotal, cur)}</dd>
-            <dd className="fig-sub">{T.nItems(expenses.filter((e) => e.paid_by_member_id === viewerId).length)}</dd>
-          </div>
-          <div className="fig">
-            <dt>{T.tYourShareTotal}</dt>
-            <dd className="v num">{money(yourShareTotal, cur)}</dd>
-            <dd className="fig-sub">{T.ofTotal(money(youPaidTotal, cur))}</dd>
-          </div>
-        </dl>
+        <div className="me-card">
+          {!viewerMember || expenses.length === 0 ? (
+            <>
+              <div className="me-kicker">{T.meTripTotal}</div>
+              <div className="me-amt num">{money(tripTotal, cur)}</div>
+              <div className="me-sub">{expenses.length ? T.nItems(expenses.length) : T.meNoItems}</div>
+            </>
+          ) : myOut.length > 0 ? (
+            <>
+              <div className="me-kicker">{T.meYouPay}</div>
+              <div className="me-amt num is-pay">{money(myOut.reduce((t, x) => t + x.amount, 0), cur)}</div>
+              <div className="me-sub">{T.meTo(myOut.map((t) => (myOut.length > 1 ? `${nameOf(memberById[t.to])} ${money(t.amount, cur)}` : nameOf(memberById[t.to]))).join(', '))}</div>
+            </>
+          ) : myIn.length > 0 ? (
+            <>
+              <div className="me-kicker">{T.meYouGet}</div>
+              <div className="me-amt num is-get">{money(myIn.reduce((t, x) => t + x.amount, 0), cur)}</div>
+              <div className="me-sub">{T.meFrom(myIn.map((t) => nameOf(memberById[t.from])).join(', '))}</div>
+            </>
+          ) : (
+            <>
+              <div className="me-kicker">{anyDebt ? T.meClear : T.meNothing}</div>
+              <div className="me-amt is-clear">✓</div>
+              <div className="me-sub">{anyDebt ? T.meClearSub : T.meNothingSub}</div>
+            </>
+          )}
+          {viewerMember && expenses.length > 0 && (
+            <dl className="me-facts">
+              <div>
+                <dt>{T.meFronted}</dt>
+                <dd className="num">{money(youPaidTotal, cur)}</dd>
+              </div>
+              <div>
+                <dt>{T.meShare}</dt>
+                <dd className="num">{money(yourShareTotal, cur)}</dd>
+              </div>
+              <div>
+                <dt>{T.meTripTotal}</dt>
+                <dd className="num">{money(tripTotal, cur)}</dd>
+              </div>
+            </dl>
+          )}
+        </div>
       </section>
 
       <div className="subtabs" role="tablist">
@@ -453,7 +492,7 @@ export default function TripView({
           {T.itemsTitle}
           <span className="count">{sortedExpenses.length}</span>
         </button>
-        {viewerMember && (
+        {canPayout && (
           <button role="tab" aria-selected={view === 'payout'} className="subtab" onClick={() => setView('payout')}>
             {T.payoutTitle}
           </button>
@@ -496,6 +535,13 @@ export default function TripView({
             onRecordSettlement={onRecordSettlement}
           />
         )}
+        {otherMembers.length > 0 && viewerMember && (
+        <details className="pair-fold">
+          <summary>
+            <span className="pair-fold-title">{T.pairFoldTitle}</span>
+            <span className="pair-fold-sub">{T.pairFoldSub}</span>
+          </summary>
+          <p className="pair-fold-lede">{T.pairFoldLede}</p>
         <ul className="ledger">
           {otherMembers.map((m) => {
             const p = pairWith(m.id)
@@ -681,7 +727,8 @@ export default function TripView({
             )
           })}
         </ul>
-
+        </details>
+        )}
       </section>
       )}
 
@@ -689,37 +736,101 @@ export default function TripView({
       {view === 'items' && (
       <section className="block">
         <OpenBillList bills={bills} viewerId={viewerId} memberById={memberById} nameOf={nameOf} currency={cur} onOpen={setBillId} />
-        <div className="exp-list">
-          {sortedExpenses.length === 0 && bills.length === 0 && (
-            <div className="empty">{viewerMember ? T.noItemsOwner : T.noItemsFriend}</div>
-          )}
-          {sortedExpenses.map((e) => {
+        {sortedExpenses.length === 0 && bills.length === 0 && (
+          <div className="empty">{viewerMember ? T.noItemsOwner : T.noItemsFriend}</div>
+        )}
+        {sortedExpenses.length > 0 && <p className="exp-legend">{T.expLegend}</p>}
+        {byDay.map(([day, list]) => (
+          <div className="exp-day" key={day}>
+            <h4 className="exp-day-head">{fmtDate(day)}</h4>
+            <div className="exp-list">
+          {list.map((e) => {
             const shares = e.shares || []
             const payer = memberById[e.paid_by_member_id]
             const payerIsViewer = e.paid_by_member_id === viewerId
             const canManage = ownerView || payerIsViewer
-            const otherShares = shares.filter((s) => s.member_id !== e.paid_by_member_id)
             const join = canManage ? null : selfJoin(e)
             const payerLabel = payerIsViewer
               ? T.paidByYou
               : T.paidByName(payer ? payer.display_name : '?')
+            const hasMenu = canManage || e.receipt_path
             return (
               <div className="exp" key={e.id}>
                 <div className="exp-head">
-                  <span className="exp-when">{fmtDate(e.spent_on)}</span>
                   <span className="exp-desc">
                     <span className="exp-icon">{e.icon || DEFAULT_ICON}</span>
                     {e.description}
                   </span>
                   <span className="exp-total">{money(e.amount_cents, cur)}</span>
+                  {hasMenu && (
+                    <span className="pin-menu-wrap exp-more">
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        title={T.balMore}
+                        aria-label={T.balMore}
+                        aria-haspopup="menu"
+                        aria-expanded={expMenu === e.id}
+                        onClick={() => setExpMenu((o) => (o === e.id ? null : e.id))}
+                      >
+                        ⋯
+                      </button>
+                      {expMenu === e.id && (
+                        <>
+                          <div className="pop-backdrop" onClick={() => setExpMenu(null)} />
+                          <div className="pin-menu" role="menu">
+                            {e.receipt_path && (
+                              <button type="button" role="menuitem" className="pin-menu-item" onClick={() => { setExpMenu(null); setReceiptId(e.id) }}>
+                                {T.receiptView}
+                              </button>
+                            )}
+                            {!e.receipt_path && canManage && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="pin-menu-item"
+                                disabled={attaching === e.id}
+                                onClick={() => {
+                                  setExpMenu(null)
+                                  attachFor.current = e
+                                  attachRef.current?.click()
+                                }}
+                              >
+                                {T.receiptAttach}
+                              </button>
+                            )}
+                            {canManage && (
+                              <button type="button" role="menuitem" className="pin-menu-item" onClick={() => { setExpMenu(null); setEditing(e) }}>
+                                {T.edit}
+                              </button>
+                            )}
+                            {canManage && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="pin-menu-item danger"
+                                onClick={() => {
+                                  setExpMenu(null)
+                                  if (window.confirm(T.confirmDelItem)) onDeleteExpense(e.id)
+                                }}
+                              >
+                                {T.del}
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </span>
+                  )}
                   <span className="exp-sub">
                     {[
                       payerLabel,
-                      otherShares.length ? T.splitWith(otherShares.length) : T.justYou,
-                      e.pay_method === 'cash' ? T.payCash : e.pay_method === 'card' ? tidyCard(e.card_name) || T.payCard : null
+                      shares.length > 1 ? T.splitWith(shares.length) : T.justPayer,
+                      e.pay_method === 'cash' ? T.payCash : e.pay_method === 'card' ? tidyCard(e.card_name) || T.payCard : null,
+                      attaching === e.id ? T.receiptSaving : e.receipt_path ? T.expHasReceipt : null
                     ]
                       .filter(Boolean)
-                      .join(', ')}
+                      .join(' · ')}
                   </span>
                   {e.note && <span className="exp-note">{e.note}</span>}
                 </div>
@@ -771,69 +882,29 @@ export default function TripView({
                     )
                   })}
                 </div>
-                {(canManage || e.receipt_path || join) && (
+                {join && (
                   <div className="exp-tools">
-                    {join && (
-                      <button
-                        className={'btn sm' + (join === 'join' ? '' : ' ghost')}
-                        onClick={() => {
-                          if (join === 'join' || window.confirm(T.confirmLeaveItem)) onSetMyShare(e, join === 'join')
-                        }}
-                      >
-                        {join === 'join' ? T.joinItem : T.leaveItem}
-                      </button>
-                    )}
-                    {!e.receipt_path && canManage && (
-                      <button
-                        className="btn sm ghost"
-                        disabled={attaching === e.id}
-                        onClick={() => {
-                          attachFor.current = e
-                          attachRef.current?.click()
-                        }}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
-                          <path d="M12 8v6M9 11h6" />
-                        </svg>
-                        {attaching === e.id ? T.receiptSaving : T.receiptAttach}
-                      </button>
-                    )}
-                    {e.receipt_path && (
-                      <button className="btn sm ghost" onClick={() => setReceiptId(e.id)}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
-                          <path d="M9 8h6M9 12h6M9 16h3" />
-                        </svg>
-                        {T.receiptView}
-                      </button>
-                    )}
-                    {canManage && (
-                      <>
-                        <button className="btn sm ghost" onClick={() => setEditing(e)}>
-                          {T.edit}
-                        </button>
-                        <button
-                          className="btn sm ghost"
-                          onClick={() => {
-                            if (window.confirm(T.confirmDelItem)) onDeleteExpense(e.id)
-                          }}
-                        >
-                          {T.del}
-                        </button>
-                      </>
-                    )}
+                    <button
+                      className={'btn sm' + (join === 'join' ? '' : ' ghost')}
+                      onClick={() => {
+                        if (join === 'join' || window.confirm(T.confirmLeaveItem)) onSetMyShare(e, join === 'join')
+                      }}
+                    >
+                      {join === 'join' ? T.joinItem : T.leaveItem}
+                    </button>
                   </div>
                 )}
               </div>
             )
           })}
-        </div>
+            </div>
+          </div>
+        ))}
       </section>
       )}
 
       {/* which card to pay, how much to keep as cash */}
-      {view === 'payout' && viewerMember && (
+      {view === 'payout' && canPayout && (
         <section className="block">
           <PayoutPanel groups={payoutGroups(sortedExpenses, viewerId)} currency={cur} onEdit={setEditing} onCardPaid={onCardPaid} />
         </section>
@@ -1010,22 +1081,50 @@ export default function TripView({
 
       {viewerMember && (
         <div className="fab-stack">
-          <button
-            type="button"
-            className="fab-scan"
-            onClick={() => {
-              dropScan()
-              setScanOpen(true)
-            }}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 8a2 2 0 0 1 2-2h1.5l1.4-2h6.2l1.4 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
-              <circle cx="12" cy="12.5" r="3.5" />
-            </svg>
-            {T.scanFab}
-          </button>
-          <button type="button" className="fab" title={T.addItemTitle} onClick={() => setShowAddExpense(true)}>
-            +
+          {addMenu && (
+            <>
+              <div className="pop-backdrop" onClick={() => setAddMenu(false)} />
+              <div className="fab-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAddMenu(false)
+                    dropScan()
+                    setScanOpen(true)
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 8a2 2 0 0 1 2-2h1.5l1.4-2h6.2l1.4 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+                    <circle cx="12" cy="12.5" r="3.5" />
+                  </svg>
+                  <span>
+                    <strong>{T.scanFab}</strong>
+                    <small>{T.addScanSub}</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAddMenu(false)
+                    setShowAddExpense(true)
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+                  </svg>
+                  <span>
+                    <strong>{T.addTypeIt}</strong>
+                    <small>{T.addTypeSub}</small>
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
+          <button type="button" className="fab" title={T.addItemTitle} aria-label={T.addItemTitle} aria-haspopup="menu" aria-expanded={addMenu} onClick={() => setAddMenu((o) => !o)}>
+            {addMenu ? '×' : '+'}
           </button>
         </div>
       )}

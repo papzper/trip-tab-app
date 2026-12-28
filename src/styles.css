@@ -669,7 +669,7 @@ section.block {
 
 .exp-head {
   display: grid;
-  grid-template-columns: 68px 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: var(--space-sm);
   align-items: baseline;
 }
@@ -699,7 +699,7 @@ section.block {
 }
 
 .exp-sub {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   font-size: 13px;
   color: var(--ink-faint);
   margin-top: var(--space-3xs);
@@ -1567,7 +1567,7 @@ button.chip.friend.paid:hover {
 }
 
 .exp-note {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   font-size: 14px;
   color: var(--ink-soft);
   margin-top: var(--space-2xs);
@@ -2122,73 +2122,6 @@ button.chip.friend:focus-visible {
   max-width: 1760px;
   margin-inline: auto;
   width: 100%;
-}
-
-/* ---------- figures strip (replaces the three tiles) ---------- */
-
-.figs {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr;
-  margin: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-
-.fig {
-  min-width: 0;
-  padding: 20px var(--space-lg);
-  border-left: 1px solid var(--line);
-}
-
-.fig:first-child {
-  border-left: 0;
-}
-
-.fig dt {
-  font-size: 14px;
-  color: var(--ink-soft);
-}
-
-.fig dd {
-  margin: 0;
-}
-
-.fig .v {
-  margin-top: var(--space-2xs);
-  font-family: var(--font-fig);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  font-size: 1.6rem;
-  letter-spacing: -0.02em;
-}
-
-.fig-lead .v {
-  font-size: 2.4rem;
-  color: var(--color-accent-deep);
-}
-
-.fig .fig-sub {
-  margin-top: var(--space-2xs);
-  font-size: 13px;
-  color: var(--ink-faint);
-}
-
-@media (max-width: 760px) {
-.figs {
-    grid-template-columns: 1fr;
-  }
-
-.fig {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-
-.fig:first-child {
-    border-top: 0;
-  }
 }
 
 /* ---------- the ledger: one row per friend ---------- */
@@ -5035,4 +4968,259 @@ strong.scan-conv {
   color: var(--ink-soft);
   font-size: var(--text-xs);
   font-weight: 600;
+}
+
+/* ---------- what this trip means for you, at the top ---------- */
+.me-card {
+  padding: var(--space-md) var(--space-lg);
+  background: var(--surface-2);
+  border-radius: var(--radius-xl);
+}
+
+.me-kicker {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.me-amt {
+  margin-top: var(--space-3xs);
+  font-family: var(--font-fig);
+  font-size: 2.2rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.me-amt.is-get,
+.me-amt.is-clear {
+  color: var(--good);
+}
+
+.me-sub {
+  margin-top: var(--space-3xs);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.me-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: var(--space-md) 0 0;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.me-facts dt {
+  color: var(--ink-faint);
+  font-size: var(--text-xs);
+}
+
+.me-facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+/* ---------- settle card: your part first, the picture folded ---------- */
+.settle-group {
+  margin: var(--space-md) 0 0;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.settle-diagram {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.settle-diagram > summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+/* ---------- per-friend amounts, folded under the plan ---------- */
+.pair-fold {
+  margin-top: var(--space-md);
+}
+
+.pair-fold > summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding: var(--space-sm) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pair-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pair-fold-title {
+  font-weight: 600;
+}
+
+.pair-fold-title::before {
+  content: '▸ ';
+  color: var(--ink-faint);
+}
+
+.pair-fold[open] .pair-fold-title::before {
+  content: '▾ ';
+}
+
+.pair-fold-sub,
+.pair-fold-lede {
+  color: var(--ink-faint);
+  font-size: var(--text-sm);
+}
+
+.pair-fold-lede {
+  margin: 0 0 var(--space-sm);
+}
+
+/* ---------- expense list: a heading per day ---------- */
+.exp-legend {
+  margin: 0 0 var(--space-sm);
+  color: var(--ink-faint);
+  font-size: var(--text-sm);
+}
+
+.exp-day + .exp-day {
+  margin-top: var(--space-md);
+}
+
+.exp-day-head {
+  margin: 0 0 var(--space-2xs);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.exp-more {
+  align-self: start;
+}
+
+.exp-more > .btn {
+  padding-inline: var(--space-xs);
+}
+
+/* ---------- the + button's choice ---------- */
+.fab-menu {
+  position: relative;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs);
+  background: var(--surface);
+  border-radius: var(--radius-ctl);
+  box-shadow: var(--shadow);
+}
+
+.fab-menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 220px;
+  padding: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.fab-menu button:hover {
+  background: var(--surface-2);
+}
+
+.fab-menu span {
+  display: flex;
+  flex-direction: column;
+}
+
+.fab-menu small {
+  color: var(--ink-faint);
+  font-size: var(--text-xs);
+}
+
+.fab-stack .fab {
+  position: relative;
+  z-index: 31;
+}
+
+/* ---------- expense form: amount first, extras folded ---------- */
+.xf-amount > label {
+  display: block;
+  margin-bottom: var(--space-2xs);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.xf-amount-row {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: stretch;
+}
+
+.xf-amount-in {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.4rem;
+}
+
+.xf-cur {
+  width: 6.5rem;
+  flex: none;
+}
+
+.xf-cur-fixed {
+  align-self: center;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.xf-fx {
+  margin-top: var(--space-xs);
+}
+
+.xf-what {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.xf-what-icon {
+  flex: none;
+  width: 40px;
+  text-align: center;
+  font-size: 22px;
+}
+
+.xf-static {
+  padding: var(--space-xs) 0;
+  font-weight: 600;
+}
+
+.xf-even {
+  margin-top: var(--space-xs);
+  color: var(--ink);
+}
+
+.xf-more {
+  margin-top: var(--space-md);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.xf-more > summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
 }
