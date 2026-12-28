@@ -1,14 +1,17 @@
 import { useMemo } from 'react'
 import { T } from '../i18n'
 import { fmtDate, money } from '../lib/format'
-import { paidOf } from '../lib/payments'
 import { legsOf, settlePlan } from '../lib/settle'
+import { paymentEvents, storyOf } from '../lib/story'
 import { SlipThumb, fmtWhen } from './PaymentModal.jsx'
+import NetBreakdown from './NetBreakdown.jsx'
 import SettleDiagram from './SettleDiagram.jsx'
 
-// The whole trip on one page, read-only: who owed whom at the start (and for
-// which items), every payment since in order (who paid whom, how much, when,
-// the slip), and what's still open. Shown once the owner ends the trip, or
+// The whole trip on one page, read-only, told the way people think about it:
+// who owed whom at the start (and for which items), what each person had to
+// pay or get as a sum, the real money that changed hands (when, slip), and
+// what's still open. Booking details (which items each transfer ticked off,
+// circles that cancelled) stay folded away. Shown once the owner ends the trip, or
 // opened from the trip header at any time.
 export default function TripReport({ trip, members, expenses, viewerId, nameOf, colorOf, currency, getSlipUrl, ownerView, onReopen, onClose }) {
   const byId = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
@@ -53,58 +56,32 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
   // the same expenses with nothing paid, for the diagram of where it started
   const unpaid = useMemo(() => expenses.map((e) => ({ ...e, shares: (e.shares || []).map((s) => ({ ...s, payments: [] })) })), [expenses])
 
-  // ---- every payment, grouped the way it was recorded ----
-  const events = useMemo(() => {
-    const groups = new Map()
-    for (const e of expenses) {
-      for (const s of e.shares || []) {
-        for (const p of s.payments || []) {
-          const from = s.member_id
-          const to = e.paid_by_member_id
-          // a settlement is one group; anything else was recorded per pair in one go
-          const key = p.settle_group || [p.paid_on, p.created_by, p.slip_path || '', from, to].join('|')
-          const g = groups.get(key) || { key, settle: !!p.settle_group, when: p.paid_on, by: p.created_by, slip: p.slip_path, note: p.note, rows: [] }
-          g.rows.push({ e, s, p, from, to })
-          if (!g.slip && p.slip_path) g.slip = p.slip_path
-          groups.set(key, g)
-        }
-      }
-    }
-    const list = [...groups.values()].map((g) => {
-      const out = {}
-      g.rows.forEach((r) => {
-        out[r.from] = (out[r.from] || 0) + r.p.amount_cents
-        out[r.to] = (out[r.to] || 0) - r.p.amount_cents
-      })
-      const senders = Object.keys(out).filter((id) => out[id] > 0)
-      const receivers = Object.keys(out).filter((id) => out[id] < 0)
-      const legs = legsOf(expenses, g.rows.map((r) => ({ share_id: r.s.id, amount_cents: r.p.amount_cents })))
-      if (!senders.length) return { ...g, kind: 'offset', legs }
-      if (senders.length === 1 && receivers.length === 1) return { ...g, kind: 'transfer', from: senders[0], to: receivers[0], amount: out[senders[0]], legs }
-      return { ...g, kind: 'mixed', legs }
-    })
-    list.sort((a, b) => (a.when || '').localeCompare(b.when || ''))
-    return list
-  }, [expenses])
-
-  // ---- per person, and what's still open ----
+  // ---- the money that moved, and each person's story ----
+  const events = useMemo(() => paymentEvents(expenses), [expenses])
+  const cashEvents = events.filter((g) => g.kind !== 'offset')
+  const offsets = events.filter((g) => g.kind === 'offset')
   const people = useMemo(() => {
-    const row = {}
-    members.forEach((m) => (row[m.id] = { paid: 0, own: 0, sent: 0, got: 0 }))
-    for (const e of expenses) {
-      if (row[e.paid_by_member_id]) row[e.paid_by_member_id].paid += e.amount_cents
-      for (const s of e.shares || []) {
-        if (row[s.member_id]) row[s.member_id].own += s.amount_cents
-        if (s.member_id === e.paid_by_member_id) continue
-        const p = paidOf(s)
-        if (row[s.member_id]) row[s.member_id].sent += p
-        if (row[e.paid_by_member_id]) row[e.paid_by_member_id].got += p
-      }
-    }
-    return members
-      .filter((m) => row[m.id].paid || row[m.id].own)
-      .map((m) => ({ m, ...row[m.id], start: row[m.id].paid - row[m.id].own }))
-  }, [members, expenses])
+    const list = members
+      .map((m) => {
+        let paid = 0
+        let own = 0
+        for (const e of expenses) {
+          if (e.paid_by_member_id === m.id) paid += e.amount_cents
+          for (const s of e.shares || []) if (s.member_id === m.id) own += s.amount_cents
+        }
+        return { m, paid, own, story: storyOf(expenses, events, m.id) }
+      })
+      .filter((p) => p.paid || p.own)
+    // who had to pay first (biggest first), then who was owed
+    return list.sort((a, b) => b.story.start.net - a.story.start.net)
+  }, [members, expenses, events])
+  // what someone typed, without the note the app adds to every settlement
+  const userNote = (g) => {
+    if (!g.note) return null
+    if (!g.settle) return g.note
+    const i = g.note.indexOf(' · ')
+    return i >= 0 ? g.note.slice(i + 3) : null
+  }
   const plan = useMemo(() => settlePlan(expenses), [expenses])
   const open = plan.transfers.reduce((t, x) => t + x.amount, 0)
 
@@ -203,41 +180,55 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
         )}
       </section>
 
-      {/* 2. every payment, oldest first */}
+      {/* 2. each person as a sum: what they had to pay or get, and what moved */}
       <section className="report-sec">
         <h4>
           <span className="report-n">2</span>
+          {T.reportWhoTitle}
+        </h4>
+        <p className="report-lede">{T.reportWhoLede}</p>
+        <ul className="report-people">
+          {people.map(({ m, paid, own, story }) => (
+            <li key={m.id} style={{ '--c': colorOf(m) }}>
+              <div className="report-person">
+                <span className="report-dot" aria-hidden="true" />
+                <strong>{nameOf(m)}</strong>
+                <span className={'report-badge' + (story.left ? ' is-open' : ' is-done')}>
+                  {story.left > 0 ? T.reportLeftPay(money(story.left, currency)) : story.left < 0 ? T.reportLeftGet(money(-story.left, currency)) : T.reportPersonClear}
+                </span>
+              </div>
+              <p className="report-person-sub">{T.reportPaidOwn(money(paid, currency), money(own, currency))}</p>
+              {story.start.net === 0 && !story.start.owe.length && !story.start.owed.length ? (
+                <p className="report-empty">{T.reportNothingOwed}</p>
+              ) : (
+                <NetBreakdown id={m.id} story={story} label={label} currency={currency} withCash dated />
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* 3. the real money that changed hands, oldest first */}
+      <section className="report-sec">
+        <h4>
+          <span className="report-n">3</span>
           {T.reportPayTitle}
         </h4>
         <p className="report-lede">{T.reportPayLede}</p>
-        {events.length === 0 ? (
+        {cashEvents.length === 0 ? (
           <p className="report-empty">{T.reportNoPayments}</p>
         ) : (
           <ol className="report-events">
-            {events.map((g) => (
+            {cashEvents.map((g) => (
               <li key={g.key} className="report-event">
                 <div className="report-when">{fmtWhen(g.when)}</div>
                 <div className="report-ev-body">
                   <div className="report-ev-head">
-                    <span className="report-ev-title">
-                      {g.kind === 'transfer' ? T.reportPaid(label(g.from), label(g.to)) : g.kind === 'offset' ? T.reportOffset : T.reportMixed}
-                    </span>
+                    <span className="report-ev-title">{g.kind === 'transfer' ? T.reportPaid(label(g.from), label(g.to)) : T.reportMixed}</span>
                     {g.kind === 'transfer' && <strong className="num report-amt">{money(g.amount, currency)}</strong>}
                   </div>
-                  <div className="report-ev-meta">
-                    {[g.settle && g.kind === 'transfer' ? T.reportViaNetting : null, g.by && byUser[g.by] ? T.reportRecordedBy(nameOf(byUser[g.by])) : null].filter(Boolean).join(' · ')}
-                  </div>
-                  {(g.legs.length > 1 || g.kind !== 'transfer') && (
-                    <ul className="report-legs">
-                      {g.legs.map((l) => (
-                        <li key={l.from + l.to}>
-                          <span>{T.reportLeg(label(l.from), label(l.to))}</span>
-                          <span className="num">{money(l.amount, currency)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {g.kind === 'transfer' && g.legs.length > 1 && <p className="report-note">{T.settleLegsHint(label(g.from), label(g.to))}</p>}
+                  {g.by && byUser[g.by] && <div className="report-ev-meta">{T.reportRecordedBy(nameOf(byUser[g.by]))}</div>}
+                  {userNote(g) && <p className="report-note">{userNote(g)}</p>}
                   <details className="report-ev-items">
                     <summary>{T.reportCovers(g.rows.length)}</summary>
                     <ul>
@@ -245,71 +236,40 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
                         <li key={r.p.id}>
                           <span>
                             {r.e.icon} {r.e.description}
-                            {g.legs.length > 1 && <span className="report-sub"> · {T.reportLeg(label(r.from), label(r.to))}</span>}
+                            <span className="report-sub"> · {T.reportLeg(label(r.from), label(r.to))}</span>
                           </span>
                           <span className="num">{money(r.p.amount_cents, currency)}</span>
                         </li>
                       ))}
                     </ul>
                   </details>
-                  {g.note && <p className="report-note">{g.note}</p>}
                 </div>
                 {g.slip ? <SlipThumb path={g.slip} getSlipUrl={getSlipUrl} /> : <span className="pay-noslip">{T.payNoSlip}</span>}
               </li>
             ))}
           </ol>
         )}
-      </section>
-
-      {/* 3. per person, start to now */}
-      <section className="report-sec">
-        <h4>
-          <span className="report-n">3</span>
-          {T.reportPeopleTitle}
-        </h4>
-        <ul className="report-people">
-          {people.map(({ m, paid, own, start: st, sent, got }) => {
-            // still to receive (+) or to pay (−) now
-            const left = st - got + sent
-            return (
-              <li key={m.id} style={{ '--c': colorOf(m) }}>
-                <div className="report-person">
-                  <span className="report-dot" aria-hidden="true" />
-                  <strong>{nameOf(m)}</strong>
-                </div>
-                <dl>
-                  <div>
-                    <dt>{T.reportPaidFor}</dt>
-                    <dd className="num">{money(paid, currency)}</dd>
-                  </div>
-                  <div>
-                    <dt>{T.reportOwn}</dt>
-                    <dd className="num">{money(own, currency)}</dd>
-                  </div>
-                  <div>
-                    <dt>{st >= 0 ? T.reportStartGet : T.reportStartPay}</dt>
-                    <dd className="num">{money(Math.abs(st), currency)}</dd>
-                  </div>
-                  <div>
-                    <dt>{T.reportMoved}</dt>
-                    <dd className="num">
-                      {sent > 0 && T.reportSent(money(sent, currency))}
-                      {sent > 0 && got > 0 && ' · '}
-                      {got > 0 && T.reportGot(money(got, currency))}
-                      {!sent && !got && '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{T.reportLeft}</dt>
-                    <dd className={'num' + (left ? ' is-open' : ' is-done')}>
-                      {left > 0 ? T.reportLeftGet(money(left, currency)) : left < 0 ? T.reportLeftPay(money(-left, currency)) : T.reportPersonClear}
-                    </dd>
-                  </div>
-                </dl>
-              </li>
-            )
-          })}
-        </ul>
+        {offsets.length > 0 && (
+          <details className="report-offsets">
+            <summary>{T.reportOffsets(offsets.length)}</summary>
+            <p className="report-lede">{T.reportOffsetsLede}</p>
+            <ul className="report-legs">
+              {offsets.flatMap((g) =>
+                legsOf(
+                  expenses,
+                  g.rows.map((r) => ({ share_id: r.s.id, amount_cents: r.p.amount_cents }))
+                ).map((l) => (
+                  <li key={g.key + l.from + l.to}>
+                    <span>
+                      {T.reportLeg(label(l.from), label(l.to))} <span className="report-sub">· {fmtWhen(g.when)}</span>
+                    </span>
+                    <span className="num">{money(l.amount, currency)}</span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </details>
+        )}
       </section>
 
       {/* 4. still open */}

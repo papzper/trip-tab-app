@@ -4929,3 +4929,97 @@ strong.scan-conv {
     break-inside: avoid;
   }
 }
+
+/* ---------- where an amount comes from, as a sum ---------- */
+.nb {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.nb td {
+  padding: var(--space-3xs) 0;
+  vertical-align: baseline;
+}
+
+.nb td.num {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: var(--space-sm);
+}
+
+.nb-sign {
+  width: 1.2em;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.nb-total td {
+  border-top: 1px solid var(--line-strong);
+  font-weight: 600;
+}
+
+.nb-moved td {
+  color: var(--ink-soft);
+}
+
+.nb-when {
+  display: block;
+  color: var(--ink-faint);
+  font-size: var(--text-xs);
+}
+
+.settle-why {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+}
+
+.settle-why summary,
+.settle-legs-more summary,
+.report-offsets summary {
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.settle-why .nb {
+  margin: var(--space-2xs) 0 0;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.settle-why[open] .nb {
+  border-left: 2px solid var(--line-strong);
+}
+
+.settle-split {
+  margin: var(--space-2xs) 0 0;
+  color: var(--ink-soft);
+}
+
+.settle-legs-more {
+  margin-bottom: var(--space-sm);
+}
+
+.report-person .report-badge {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.report-badge.is-open {
+  color: var(--warn);
+}
+
+.report-badge.is-done {
+  color: var(--good);
+}
+
+.report-person-sub {
+  margin: 0 0 var(--space-xs);
+  color: var(--ink-faint);
+  font-size: var(--text-xs);
+}
+
+.report-offsets {
+  margin-top: var(--space-md);
+}

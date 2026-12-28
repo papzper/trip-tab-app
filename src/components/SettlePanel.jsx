@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { T } from '../i18n'
 import { money, toCents } from '../lib/format'
 import { legsOf, settlePlan, transferAllocations } from '../lib/settle'
+import { remainingOf } from '../lib/payments'
+import { paymentEvents, storyOf } from '../lib/story'
+import NetBreakdown from './NetBreakdown.jsx'
 import Modal from './Modal.jsx'
 import SettleDiagram from './SettleDiagram.jsx'
 
@@ -10,6 +13,8 @@ import SettleDiagram from './SettleDiagram.jsx'
 // Recording a step marks the right items paid for everyone involved.
 export default function SettlePanel({ expenses, members, viewerId, ownerView, nameOf, colorOf, currency, paymentsReady, onRecordSettlement }) {
   const plan = useMemo(() => settlePlan(expenses), [expenses])
+  const events = useMemo(() => paymentEvents(expenses), [expenses])
+  const storyFor = (id) => storyOf(expenses, events, id)
   const byId = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
   const [open, setOpen] = useState(null) // { kind: 'transfer', t } | { kind: 'offset' }
 
@@ -60,17 +65,33 @@ export default function SettlePanel({ expenses, members, viewerId, ownerView, na
                 </span>
                 <span className="settle-amt num">{money(t.amount, currency)}</span>
                 {canTransfer(t) && paymentsReady && (
-                  <button type="button" className="btn sm" onClick={() => setOpen({ kind: 'transfer', t })}>
-                    {T.settleRecord}
+                  <button type="button" className={'btn sm' + (t.to === viewerId ? ' primary' : '')} onClick={() => setOpen({ kind: 'transfer', t })}>
+                    {t.to === viewerId ? T.settleGotIt : t.from === viewerId ? T.settleSentIt : T.settleRecord}
                   </button>
                 )}
+                <details className="settle-why">
+                  <summary>{T.settleWhy}</summary>
+                  <NetBreakdown id={t.from} story={storyFor(t.from)} label={label} currency={currency} withCash />
+                  {transfers.filter((x) => x.from === t.from).length > 1 && (
+                    <p className="settle-split">
+                      {T.settleSplitTo(
+                        label(t.from),
+                        transfers
+                          .filter((x) => x.from === t.from)
+                          .map((x) => `${label(x.to)} ${money(x.amount, currency)}`)
+                          .join(', ')
+                      )}
+                    </p>
+                  )}
+                </details>
               </li>
             )
           })}
         </ul>
       )}
 
-      {offset.total > 0 && (
+      {/* with transfers to make, circles cancel inside the first one recorded */}
+      {offset.total > 0 && transfers.length === 0 && (
         <div className="settle-offset">
           <span>{T.settleOffsetLine(money(offset.total, currency))}</span>
           {canOffset && paymentsReady && (
@@ -84,6 +105,9 @@ export default function SettlePanel({ expenses, members, viewerId, ownerView, na
       {open?.kind === 'transfer' && (
         <TransferModal
           t={open.t}
+          viewerId={viewerId}
+          offset={offset}
+          senderStory={storyFor(open.t.from)}
           expenses={expenses}
           label={label}
           nameFor={(id) => byId[id]?.display_name || '?'}
@@ -122,11 +146,10 @@ function Legs({ legs, label, currency }) {
   )
 }
 
-function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClose }) {
+function TransferModal({ t, viewerId, offset, senderStory, expenses, label, nameFor, currency, onSubmit, onClose }) {
   const [amount, setAmount] = useState((t.amount / 100).toFixed(2))
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
-  const [noSlip, setNoSlip] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -140,6 +163,17 @@ function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClos
   }, [file])
 
   const cents = toCents(amount)
+  // debts that go round in a circle cancel in the same record, so nobody has a
+  // separate step for them; skipped if they wouldn't fit what's still owed
+  function withOffset(allocations) {
+    if (!offset?.total) return allocations
+    const left = new Map()
+    for (const e of expenses) for (const s of e.shares || []) left.set(s.id, remainingOf(s))
+    const sum = new Map()
+    for (const a of [...allocations, ...offset.allocations]) sum.set(a.share_id, (sum.get(a.share_id) || 0) + a.amount_cents)
+    for (const [id, v] of sum) if (v > (left.get(id) ?? 0)) return allocations
+    return [...sum].map(([share_id, amount_cents]) => ({ share_id, amount_cents }))
+  }
   const valid = cents > 0 && cents <= t.amount
   const work = useMemo(() => (valid ? transferAllocations(expenses, t.from, t.to, cents) : null), [valid, expenses, t.from, t.to, cents])
   const legs = work ? legsOf(expenses, work.allocations) : []
@@ -150,7 +184,6 @@ function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClos
     setError('')
     if (cents <= 0) return setError(T.payZeroErr)
     if (cents > t.amount) return setError(T.payOverErr(money(t.amount, currency)))
-    if (!file && !noSlip) return setError(T.paySlipNeed)
     if (!work || work.amount !== cents) return setError(T.settleCantSplit)
     setBusy(true)
     const auto = T.settleNote(nameFor(t.from), nameFor(t.to))
@@ -158,8 +191,8 @@ function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClos
       from: t.from,
       to: t.to,
       amount: cents,
-      allocations: work.allocations,
-      file: noSlip ? null : file,
+      allocations: withOffset(work.allocations),
+      file,
       note: note.trim() ? auto + ' · ' + note.trim() : auto
     })
     setBusy(false)
@@ -169,9 +202,7 @@ function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClos
   return (
     <Modal onClose={onClose} size="sm">
       <div className="add-card pay-card">
-        <h3>
-          {label(t.from)} → {label(t.to)}
-        </h3>
+        <h3>{t.to === viewerId ? T.settleGotTitle(label(t.from)) : `${label(t.from)} → ${label(t.to)}`}</h3>
         <div className="pay-summary">
           <div>
             <span className="k">{T.settleSuggested}</span>
@@ -191,48 +222,38 @@ function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClos
             </div>
           </div>
 
+          <div className="who">
+            <div className="who-label">{T.settleWhy}</div>
+            <NetBreakdown id={t.from} story={senderStory} label={label} currency={currency} withCash />
+          </div>
+
           {legs.length > 0 && (
-            <div className="who">
-              <div className="who-label">{T.settleLegsTitle}</div>
+            <details className="settle-legs-more">
+              <summary>{T.settleLegsTitle}</summary>
               <Legs legs={legs} label={label} currency={currency} />
               {!direct && <div className="pay-hint">{T.settleLegsHint(label(t.from), label(t.to))}</div>}
-            </div>
+            </details>
           )}
 
           <div className="who">
-            <div className="who-label">{T.paySlipLbl}</div>
-            {!noSlip && (
-              <>
-                <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
-                {preview ? (
-                  <div className="slip-picked">
-                    <img src={preview} alt="" />
-                    <button type="button" className="btn sm" onClick={() => fileRef.current?.click()}>
-                      {T.paySlipChange}
-                    </button>
-                  </div>
-                ) : (
-                  <button type="button" className="slip-drop" onClick={() => fileRef.current?.click()}>
-                    <svg className="slip-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 16V4M7 9l5-5 5 5" />
-                      <path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
-                    </svg>
-                    {T.paySlipPick}
-                  </button>
-                )}
-              </>
+            <div className="who-label">{T.paySlipOptional}</div>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            {preview ? (
+              <div className="slip-picked">
+                <img src={preview} alt="" />
+                <button type="button" className="btn sm" onClick={() => fileRef.current?.click()}>
+                  {T.paySlipChange}
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="slip-drop" onClick={() => fileRef.current?.click()}>
+                <svg className="slip-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 16V4M7 9l5-5 5 5" />
+                  <path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+                </svg>
+                {T.paySlipPick}
+              </button>
             )}
-            <label className="pay-noslip-toggle">
-              <input
-                type="checkbox"
-                checked={noSlip}
-                onChange={(e) => {
-                  setNoSlip(e.target.checked)
-                  if (e.target.checked) setFile(null)
-                }}
-              />
-              {T.paySlipNone}
-            </label>
           </div>
 
           <div className="who">
@@ -245,7 +266,7 @@ function TransferModal({ t, expenses, label, nameFor, currency, onSubmit, onClos
           {error && <div className="remainder off">{error}</div>}
           <div className="add-actions">
             <button type="submit" className="btn primary" disabled={busy}>
-              {busy ? T.paySaving : T.settleSave}
+              {busy ? T.paySaving : t.to === viewerId ? T.settleGotSave : T.settleSave}
             </button>
             <button type="button" className="btn" onClick={onClose}>
               {T.cancel}

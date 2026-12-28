@@ -54,7 +54,6 @@ export default function PaymentModal({
   const [amount, setAmount] = useState(() => (remainingTotal / 100).toFixed(2))
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
-  const [noSlip, setNoSlip] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -123,9 +122,8 @@ export default function PaymentModal({
     setError('')
     if (amountCents <= 0) return setError(T.payZeroErr)
     if (amountCents > remainingTotal) return setError(T.payOverErr(money(remainingTotal, currency)))
-    if (!file && !noSlip) return setError(T.paySlipNeed)
     setBusy(true)
-    const ok = await onSubmit({ allocations, file: noSlip ? null : file, note: note.trim() })
+    const ok = await onSubmit({ allocations, file, note: note.trim() })
     setBusy(false)
     if (ok) onClose()
   }
@@ -208,45 +206,30 @@ export default function PaymentModal({
             )}
 
             <div className="who">
-              <div className="who-label">{T.paySlipLbl}</div>
-              {!noSlip && (
-                <>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  />
-                  {preview ? (
-                    <div className="slip-picked">
-                      <img src={preview} alt="" />
-                      <button type="button" className="btn sm" onClick={() => fileRef.current?.click()}>
-                        {T.paySlipChange}
-                      </button>
-                    </div>
-                  ) : (
-                    <button type="button" className="slip-drop" onClick={() => fileRef.current?.click()}>
-                      <svg className="slip-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M12 16V4M7 9l5-5 5 5" />
-                        <path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
-                      </svg>
-                      {T.paySlipPick}
-                    </button>
-                  )}
-                </>
+              <div className="who-label">{T.paySlipOptional}</div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
+              {preview ? (
+                <div className="slip-picked">
+                  <img src={preview} alt="" />
+                  <button type="button" className="btn sm" onClick={() => fileRef.current?.click()}>
+                    {T.paySlipChange}
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="slip-drop" onClick={() => fileRef.current?.click()}>
+                  <svg className="slip-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 16V4M7 9l5-5 5 5" />
+                    <path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+                  </svg>
+                  {T.paySlipPick}
+                </button>
               )}
-              <label className="pay-noslip-toggle">
-                <input
-                  type="checkbox"
-                  checked={noSlip}
-                  onChange={(e) => {
-                    setNoSlip(e.target.checked)
-                    if (e.target.checked) setFile(null)
-                  }}
-                />
-                {T.paySlipNone}
-              </label>
             </div>
 
             <div className="who">
