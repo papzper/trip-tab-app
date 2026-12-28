@@ -253,6 +253,20 @@ export default function Home() {
     toast(T.tRenamed)
   }
 
+  // the owner ends the trip (everyone sees the report) or opens it again
+  async function endTrip(ended) {
+    const { error } = await supabase
+      .from('trips')
+      .update({ ended_at: ended ? new Date().toISOString() : null })
+      .eq('id', selectedId)
+    if (error) {
+      if (error.code === 'PGRST204' || error.code === '42703') return toast(T.warnEndOff, true)
+      return fail(error)
+    }
+    await loadDetail(selectedId)
+    toast(ended ? T.tTripEnded : T.tTripReopened)
+  }
+
   async function deleteTrip(id) {
     const { error } = await supabase.from('trips').delete().eq('id', id)
     if (error) return fail(error)
@@ -752,6 +766,7 @@ export default function Home() {
             loading={detailLoading}
             onRename={renameTrip}
             onDelete={deleteTrip}
+            onEndTrip={endTrip}
             onAddMember={addMember}
             onRemoveMember={removeMember}
             onAddExpense={addExpense}

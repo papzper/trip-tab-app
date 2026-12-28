@@ -6,6 +6,8 @@ import ExpenseForm from './ExpenseForm.jsx'
 import ScanBillFlow from './ScanBillFlow.jsx'
 import ReceiptModal from './ReceiptModal.jsx'
 import SettlePanel from './SettlePanel.jsx'
+import TripReport from './TripReport.jsx'
+import { settlePlan } from '../lib/settle'
 import { OpenBillList, OpenBillModal } from './OpenBills.jsx'
 import { draftFromBill } from '../lib/receipt'
 import Itinerary from './Itinerary.jsx'
@@ -28,6 +30,7 @@ export default function TripView({
   loading,
   onRename,
   onDelete,
+  onEndTrip,
   onAddMember,
   onRemoveMember,
   onAddExpense,
@@ -78,6 +81,10 @@ export default function TripView({
   const attachRef = useRef(null)
   const attachFor = useRef(null)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  // an ended trip shows its report instead of the expense screens
+  const ended = !!trip.ended_at
+  const showReport = ended || reportOpen
   const [rowOpen, setRowOpen] = useState({}) // member id -> ledger row expanded
   const [payFor, setPayFor] = useState(null) // { shareIds, title, subtitle, allowAdd }
 
@@ -248,6 +255,10 @@ export default function TripView({
   function remove() {
     if (window.confirm(T.confirmDelTrip(trip.name))) onDelete(trip.id)
   }
+  function endTrip() {
+    const left = settlePlan(expenses).transfers.reduce((t, x) => t + x.amount, 0)
+    if (window.confirm(T.confirmEndTrip(left ? money(left, cur) : null))) onEndTrip(true)
+  }
   function closeExpenseModal() {
     setEditing(null)
     setShowAddExpense(false)
@@ -300,8 +311,13 @@ export default function TripView({
           <h2>{tripSwitcher || trip.name}</h2>
           <div className="sub">{T.peopleCur(otherMembers.length, cur)}</div>
         </div>
-        {ownerView && (
-          <div className="head-actions">
+        <div className="head-actions">
+          {tab === 'expenses' && !showReport && (
+            <button type="button" className="btn sm" onClick={() => setReportOpen(true)}>
+              {T.reportOpen}
+            </button>
+          )}
+          {ownerView && (
             <span className="pin-menu-wrap">
               <button
                 type="button"
@@ -318,6 +334,19 @@ export default function TripView({
                 <>
                   <div className="pop-backdrop" onClick={() => setHeadMenuOpen(false)} />
                   <div className="pin-menu" role="menu">
+                    {!ended && onEndTrip && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="pin-menu-item"
+                        onClick={() => {
+                          setHeadMenuOpen(false)
+                          endTrip()
+                        }}
+                      >
+                        {T.endTrip}
+                      </button>
+                    )}
                     <button
                       type="button"
                       role="menuitem"
@@ -344,8 +373,8 @@ export default function TripView({
                 </>
               )}
             </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {tab === 'plan' && <Itinerary tripId={trip.id} />}
@@ -372,7 +401,23 @@ export default function TripView({
         />
       )}
 
-      {tab === 'expenses' && (
+      {tab === 'expenses' && showReport && (
+        <TripReport
+          trip={trip}
+          members={members}
+          expenses={expenses}
+          viewerId={viewerId}
+          nameOf={nameOf}
+          colorOf={colorOf}
+          currency={cur}
+          getSlipUrl={getSlipUrl}
+          ownerView={ownerView}
+          onReopen={() => onEndTrip(false)}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
+
+      {tab === 'expenses' && !showReport && (
         <>
       {/* summary figures */}
       <section className="block">

@@ -65,6 +65,8 @@ create table if not exists public.trips (
 );
 alter table public.trips enable row level security;
 create index if not exists trips_owner_idx on public.trips(owner_id);
+-- set when the owner ends the trip: everyone sees the trip report instead
+alter table public.trips add column if not exists ended_at timestamptz;
 
 -- ----------------------------------------------------------------------------
 --  trip_members  (a person in a trip; user_id is set once an account links in)

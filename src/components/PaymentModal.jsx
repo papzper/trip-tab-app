@@ -4,7 +4,7 @@ import { money, toCents } from '../lib/format'
 import { allocate, remainingOf } from '../lib/payments'
 import Modal from './Modal.jsx'
 
-function SlipThumb({ path, getSlipUrl }) {
+export function SlipThumb({ path, getSlipUrl }) {
   const [url, setUrl] = useState(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -27,7 +27,7 @@ function SlipThumb({ path, getSlipUrl }) {
   )
 }
 
-function fmtWhen(iso) {
+export function fmtWhen(iso) {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
