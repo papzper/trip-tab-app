@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { T } from '../i18n'
 import { fmtDate, money } from '../lib/format'
+import { tidyCard } from '../lib/cards'
 import { settlePlan } from '../lib/settle'
 import { paymentEvents, realFlows, routeNotes, storyOf } from '../lib/story'
 import { SlipThumb, fmtWhen } from './PaymentModal.jsx'
@@ -105,6 +106,13 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
   const open = plan.transfers.reduce((t, x) => t + x.amount, 0)
 
   const total = expenses.reduce((t, e) => t + e.amount_cents, 0)
+  // the expense list, a group per day in the order they happened
+  const byDay = []
+  for (const e of sorted) {
+    const day = e.spent_on || ''
+    if (!byDay.length || byDay[byDay.length - 1][0] !== day) byDay.push([day, []])
+    byDay[byDay.length - 1][1].push(e)
+  }
   const days = sorted.map((e) => e.spent_on).filter(Boolean)
   const span = days.length ? (days[0] === days[days.length - 1] ? fmtDate(days[0]) : `${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}`) : ''
   const ended = trip.ended_at
@@ -160,10 +168,66 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
         </dl>
       </section>
 
-      {/* 1. where it started */}
+      {/* 1. every expense, day by day */}
       <section className="report-sec">
         <h4>
           <span className="report-n">1</span>
+          {T.reportExpTitle}
+        </h4>
+        <p className="report-lede">{T.reportExpLede(expenses.length, money(total, currency))}</p>
+        {byDay.length === 0 ? (
+          <p className="report-empty">{T.noItemsFriend}</p>
+        ) : (
+          <div className="report-exp">
+            {byDay.map(([day, list]) => (
+              <div className="report-exp-day" key={day}>
+                <div className="report-exp-dayhead">
+                  <span>{day ? fmtDate(day) : '—'}</span>
+                  <span className="num">{money(list.reduce((t, e) => t + e.amount_cents, 0), currency)}</span>
+                </div>
+                <ul>
+                  {list.map((e) => {
+                    const shares = (e.shares || []).filter((x) => x.amount_cents > 0)
+                    const method = e.pay_method === 'card' ? tidyCard(e.card_name) || T.payCard : e.pay_method === 'cash' ? T.payCash : null
+                    return (
+                      <li key={e.id}>
+                        <div className="report-exp-row">
+                          <span className="report-exp-name">
+                            {e.icon} {e.description}
+                          </span>
+                          <span className="num report-amt">{money(e.amount_cents, currency)}</span>
+                        </div>
+                        <div className="report-sub">
+                          {[T.paidByName(label(e.paid_by_member_id)), shares.length > 1 ? T.splitWith(shares.length) : T.justPayer, method].filter(Boolean).join(' · ')}
+                        </div>
+                        {shares.length > 1 && (
+                          <div className="report-exp-shares">
+                            {shares.map((x) => (
+                              <span key={x.id}>
+                                {label(x.member_id)} <span className="num">{money(x.amount_cents, currency)}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {e.note && <div className="report-exp-note">{e.note}</div>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
+            <div className="report-exp-total">
+              <span>{T.reportExpTotal}</span>
+              <span className="num">{money(total, currency)}</span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 2. where it started */}
+      <section className="report-sec">
+        <h4>
+          <span className="report-n">2</span>
           {T.reportStartTitle}
         </h4>
         <p className="report-lede">{T.reportStartLede}</p>
@@ -212,7 +276,7 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
       {/* 2. each person as a sum: what they had to pay or get, and what moved */}
       <section className="report-sec">
         <h4>
-          <span className="report-n">2</span>
+          <span className="report-n">3</span>
           {T.reportWhoTitle}
         </h4>
         <p className="report-lede">{T.reportWhoLede}</p>
@@ -240,7 +304,7 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
       {/* 3. the real money that changed hands, oldest first */}
       <section className="report-sec">
         <h4>
-          <span className="report-n">3</span>
+          <span className="report-n">4</span>
           {T.reportPayTitle}
         </h4>
         <p className="report-lede">{T.reportPayLede}</p>
@@ -284,7 +348,7 @@ export default function TripReport({ trip, members, expenses, viewerId, nameOf, 
       {plan.transfers.length > 0 && (
         <section className="report-sec">
           <h4>
-            <span className="report-n">4</span>
+            <span className="report-n">5</span>
             {T.reportOpenTitle}
           </h4>
           <ul className="report-legs">

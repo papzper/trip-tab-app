@@ -5247,3 +5247,68 @@ strong.scan-conv {
 .report-routes li + li {
   margin-top: var(--space-2xs);
 }
+
+/* ---------- report: every expense, day by day ---------- */
+.report-exp {
+  margin-top: var(--space-sm);
+}
+
+.report-exp-day + .report-exp-day {
+  margin-top: var(--space-md);
+}
+
+.report-exp-dayhead,
+.report-exp-row,
+.report-exp-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.report-exp-dayhead {
+  padding-bottom: var(--space-2xs);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.report-exp ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.report-exp li {
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--line);
+  break-inside: avoid;
+}
+
+.report-exp-name {
+  font-weight: 600;
+  min-width: 0;
+}
+
+.report-exp-shares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3xs) var(--space-sm);
+  margin-top: var(--space-3xs);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.report-exp-note {
+  margin-top: var(--space-3xs);
+  color: var(--ink-faint);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.report-exp-total {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-xs);
+  border-top: 2px solid var(--ink);
+  font-weight: 700;
+}
