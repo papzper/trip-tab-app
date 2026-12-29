@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { T } from '../i18n'
 import Spike from './Spike.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
+import { useSlide } from '../lib/useSlide'
 
 // Line icons for the two destinations (the item-category emoji stay: they are the
 // friends' own data, not interface icons).
@@ -98,6 +99,7 @@ function AccountMenu({ email, roleNote, onSignOut }) {
 }
 
 export default function TopBar({ tab, onTab, email, roleNote, onSignOut }) {
+  const navRef = useSlide('[aria-current="page"]', [tab])
   return (
     <header className="topbar">
       <div className="topbar-in">
@@ -105,7 +107,7 @@ export default function TopBar({ tab, onTab, email, roleNote, onSignOut }) {
           <Spike size={18} />
           <h1>{T.brand}</h1>
         </div>
-        <nav className="topnav" aria-label={T.mainMenu}>
+        <nav className="topnav slide" ref={navRef} aria-label={T.mainMenu}>
           <button className="topnav-i" aria-current={tab === 'expenses' ? 'page' : undefined} onClick={() => onTab('expenses')}>
             <IconReceipt />
             {T.tabExpenses}

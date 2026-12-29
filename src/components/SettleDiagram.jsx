@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { T } from '../i18n'
 import { money } from '../lib/format'
 import { debtGraph } from '../lib/settle'
+import { useSlide } from '../lib/useSlide'
 
 // Who owes whom, as a flow (Sankey) picture: people who owe or send on the
 // left, people owed or receiving on the right, a band between them as thick
@@ -142,6 +143,7 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
   const before = useMemo(() => pairNets(expenses), [expenses])
   const [view, setView] = useState(real ? 'before' : 'after')
   const [focus, setFocus] = useState(null)
+  const tabsRef = useSlide('[aria-selected="true"]', [view])
   const byId = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
 
   const people = new Set()
@@ -231,7 +233,7 @@ export default function SettleDiagram({ expenses, transfers, members, viewerId, 
   return (
     <div className="sdg">
       {!same && transfers.length > 0 && (
-        <div className="sdg-tabs" role="tablist" aria-label={T.diagramTitle}>
+        <div className="sdg-tabs slide" ref={tabsRef} role="tablist" aria-label={T.diagramTitle}>
           <button type="button" role="tab" aria-selected={view === 'before'} className={view === 'before' ? 'on' : ''} onClick={() => setView('before')}>
             {real ? T.diagramStart : T.diagramBefore(before.length)}
           </button>

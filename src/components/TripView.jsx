@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSlide } from '../lib/useSlide'
 import { T } from '../i18n'
 import { money, fmtDate } from '../lib/format'
 import { PALETTE, autoColorMap, onColor, DEFAULT_ICON } from '../lib/palette'
@@ -137,6 +138,7 @@ export default function TripView({
     })
   })
   const view = viewPicked === 'payout' && !(viewerMember && expenses.some((e) => e.paid_by_member_id === viewerMember.id)) ? 'balances' : viewPicked
+  const subtabsRef = useSlide('[aria-selected="true"]', [view, expenses.length, viewerMember?.id])
   const tripTotal = expenses.reduce((t, e) => t + e.amount_cents, 0)
   // the card / cash tab only matters to someone who paid for something
   const canPayout = !!viewerMember && youPaidTotal > 0
@@ -484,7 +486,7 @@ export default function TripView({
         </div>
       </section>
 
-      <div className="subtabs" role="tablist">
+      <div className="subtabs slide" role="tablist" ref={subtabsRef}>
         <button role="tab" aria-selected={view === 'balances'} className="subtab" onClick={() => setView('balances')}>
           {T.balancesTitle}
         </button>

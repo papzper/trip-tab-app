@@ -17,9 +17,9 @@
   /* QR codes stay dark-on-white in both themes: phone cameras read that best */
   --qr-paper: #ffffff;
   --qr-ink: #1d1d1b;
-  --font-display: "Schibsted Grotesk", "Prompt", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Instrument Sans", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
-  --font-fig: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: "Inter", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-fig: "Inter", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
 
   --page: var(--color-paper);
   --bg: var(--color-paper);
@@ -5308,4 +5308,266 @@ strong.scan-conv {
   padding-top: var(--space-xs);
   border-top: 2px solid var(--ink);
   font-weight: 700;
+}
+
+/* =====================================================================
+   Lumen: cool white ground, white cards lifted by a soft double shadow,
+   one blue for actions and selection, Inter beside Noto Sans Thai, pill
+   buttons, and a single highlight that slides between tabs. Money keeps
+   its own colours (green = you get back, amber = you pay) so blue never
+   has to mean "money".
+   ===================================================================== */
+
+:root {
+  --color-paper: #f8f8f9;
+  --color-paper-2: #f2f3f5;
+  --color-paper-3: #e9eaee;
+  --light: #ffffff;
+  --surface-strong: #dfe1e6;
+  --color-ink: #18191d;
+  --ink-soft: #4b5058;
+  --color-muted: #676c75;
+  --color-rule: #e8e9ec;
+  --line-strong: #d6d8dd;
+  /* #0870d0 keeps white button text at 4.9:1; the brighter #078cff is only the focus ring */
+  --color-accent: #0870d0;
+  --color-accent-deep: #065fb3;
+  --color-accent-soft: #e2f2ff;
+  --color-accent-ink: #ffffff;
+  --color-focus: #078cff;
+
+  --tracking-display: -0.02em;
+
+  --shadow-sm: 0 2px 5px rgb(32 35 49 / 0.045), 0 9px 22px rgb(34 38 48 / 0.05);
+  --shadow-card: 0 2px 5px rgb(32 35 49 / 0.045), 0 9px 22px rgb(34 38 48 / 0.05);
+  --shadow-lift: 0 3px 8px rgb(32 35 49 / 0.06), 0 16px 34px -10px rgb(34 38 48 / 0.2);
+
+  --radius-ctl: 12px;
+  --radius: 18px;
+  --radius-xl: 24px;
+  --radius-btn: 12px;
+  --radius-tab: 12px;
+  --radius-card: 21px;
+  --radius-input: 12px;
+
+  --ease-lumen: cubic-bezier(0.22, 0.8, 0.2, 1);
+  --lumen-gloss: rgb(255 255 255 / 0.3);
+  --lumen-thumb: 0 1px 2px rgb(32 35 49 / 0.08), 0 4px 10px rgb(34 38 48 / 0.06);
+  --lumen-bar-thumb: 0 2px 6px rgb(32 35 49 / 0.1), 0 6px 16px rgb(34 38 48 / 0.08);
+}
+
+:root[data-theme='dark'] {
+  --color-paper: #111214;
+  --color-paper-2: #1a1b1f;
+  --color-paper-3: #23252a;
+  --light: #18191c;
+  --surface-strong: #2c2e34;
+  --color-ink: #f3f4f6;
+  --ink-soft: #c3c7ce;
+  --color-muted: #9097a1;
+  --color-rule: #2a2c31;
+  --line-strong: #3a3d44;
+  --color-accent: #4ba6ff;
+  --color-accent-deep: #79bcff;
+  --color-accent-soft: #0f2a44;
+  --color-accent-ink: #031322;
+  --color-focus: #4ba6ff;
+  --lumen-gloss: rgb(255 255 255 / 0.12);
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2 {
+  font-weight: 650;
+  letter-spacing: var(--tracking-display);
+}
+
+.btn {
+  border-radius: var(--radius-full);
+  font-weight: 550;
+  transition: background-color var(--dur-short) var(--ease-lumen), scale var(--dur-micro) var(--ease-lumen);
+}
+
+.btn:active {
+  scale: 0.96;
+}
+
+.btn.primary,
+.add-card .btn.primary,
+.fab {
+  box-shadow: 0 5px 13px color-mix(in oklab, var(--primary) 30%, transparent), inset 0 1px 0 var(--lumen-gloss);
+}
+
+/* ---------- one highlight that slides to the selected tab ---------- */
+
+.slide {
+  position: relative;
+  isolation: isolate;
+}
+
+.slide::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: var(--slide-x, 0);
+  top: var(--slide-y, 0);
+  width: var(--slide-w, 0);
+  height: var(--slide-h, 0);
+  transform: var(--slide-t, none);
+  transform-origin: 0 0;
+  opacity: var(--slide-o, 0);
+  border-radius: var(--slide-r, 14px);
+  background: var(--slide-bg, var(--surface));
+  box-shadow: var(--slide-shadow, none);
+  pointer-events: none;
+}
+
+.slide.is-moving::before {
+  transition:
+    transform 0.42s var(--ease-lumen),
+    opacity 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide.is-moving::before {
+    transition: none;
+  }
+}
+
+/* main menu: a soft blue pill under the current page */
+.topnav.slide {
+  --slide-bg: var(--accent-soft);
+}
+
+.topnav-i,
+.topnav-i:hover,
+.topnav-i[aria-current='page'] {
+  background: transparent;
+  border-radius: 14px;
+  transition: color var(--dur-short) var(--ease-lumen);
+}
+
+.topnav-i:hover {
+  color: var(--ink);
+}
+
+.topnav-i[aria-current='page'] {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+/* sub-tabs: a grey track with a white pill that slides */
+.subtabs.slide {
+  --slide-bg: var(--surface);
+  --slide-shadow: var(--lumen-thumb);
+  --slide-r: 12px;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--space-3xs);
+  padding: var(--space-2xs);
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.subtabs .subtab {
+  margin: 0;
+  padding: var(--space-xs) var(--space-md);
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  white-space: nowrap;
+  transition: color var(--dur-short) var(--ease-lumen);
+}
+
+.subtabs .subtab[aria-selected='true'] {
+  border: 0;
+  font-weight: 650;
+}
+
+.subtabs .subtab .count {
+  background: var(--surface-3);
+}
+
+.subtabs .subtab[aria-selected='true'] .count {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+/* the diagram's own two tabs */
+.sdg-tabs.slide {
+  --slide-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.sdg-tabs.slide button.on {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---------- phones: the main menu becomes a glass bar at the bottom ---------- */
+
+@media (max-width: 600px) {
+  /* a blurred ancestor would trap the fixed bar inside the header */
+  .topbar {
+    backdrop-filter: none;
+    background: var(--bg);
+  }
+
+  .topnav.slide {
+    --slide-bg: var(--surface);
+    --slide-shadow: var(--lumen-bar-thumb);
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--space-sm) + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(360px, calc(100% - var(--space-lg)));
+    order: 0;
+    gap: 0;
+    padding: var(--space-2xs);
+    --slide-r: 26px;
+    border: 0;
+    border-radius: 30px;
+    background: color-mix(in oklab, var(--surface-2) 72%, transparent);
+    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    box-shadow: var(--shadow-lift);
+    z-index: var(--z-sticky-nav);
+  }
+
+  .topnav-i {
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    min-height: 52px;
+    padding: var(--space-2xs) var(--space-xs);
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  .topnav-i[aria-current='page'] {
+    color: var(--accent);
+  }
+
+  /* room for the bar under the page, and keep the add button and the bill bar above it */
+  .main {
+    padding-bottom: calc(var(--space-3xl) + env(safe-area-inset-bottom));
+  }
+
+  .fab-stack {
+    bottom: calc(var(--space-2xl) + var(--space-lg) + env(safe-area-inset-bottom));
+  }
+
+  .toasts {
+    bottom: calc(var(--space-3xl) + env(safe-area-inset-bottom));
+  }
+
+  .pick-bar {
+    bottom: calc(var(--space-2xl) + var(--space-md) + env(safe-area-inset-bottom));
+  }
 }
